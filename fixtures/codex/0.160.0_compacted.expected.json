@@ -1,5 +1,7 @@
 {
  "agent": "codex",
+ "is_sidechain": false,
+ "parent_session": false,
  "usage_lines": 23,
  "unique_messages": 23,
  "compacted_copies": 11,

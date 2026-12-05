@@ -96,7 +96,7 @@ export function parse(agentIn: string, jsonlText: string, opts: ParseOptions = {
   });
   // Codex state carried forward through the file.
   let version: string | null = null, session: string | null = null, parentSession: string | null = null;
-  let sidechain = false, model: string | null = null, prevTotal: string | null = null;
+  let sidechain = false, model: string | null = null, prevTotal: string | null = null, metaSeen = false;
 
   const lines = jsonlText.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -121,6 +121,9 @@ export function parse(agentIn: string, jsonlText: string, opts: ParseOptions = {
     } else if (agent === "codex") {
       const p = obj(o.payload) ?? {};
       if (o.type === "session_meta") {
+        // A forked session repeats the parent's session_meta after its own; only the first describes this file.
+        if (metaSeen) continue;
+        metaSeen = true;
         version = str(p.cli_version) ?? version;
         session = str(p.id) ?? str(p.session_id) ?? session;
         parentSession = str(p.parent_thread_id) ?? str(p.forked_from_id);

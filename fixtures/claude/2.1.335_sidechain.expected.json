@@ -3,6 +3,7 @@
  "usage_lines": 15,
  "unique_messages": 9,
  "rule": "claude_last_per_message_id",
+ "is_sidechain": true,
  "naive": {
   "input": 30,
   "output": 31420,

@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/NYJB/agentlogs/blob/master/docs/expected.schema.json",
+ "title": "agentlogs fixture expected totals (<fixture>.expected.json)",
+ "type": "object",
+ "required": ["agent", "rule", "usage_lines", "unique_messages", "naive", "dedup"],
+ "additionalProperties": false,
+ "properties": {
+  "agent": {"enum": ["claude", "codex", "agy"]},
+  "synthetic": {"type": "boolean", "description": "true = hand-written, the case was not found in real logs"},
+  "is_sidechain": {"type": "boolean", "description": "every usage record of the file is subagent/sidechain traffic"},
+  "parent_session": {"type": "boolean", "description": "Codex: the file's own session_meta names a parent/forked-from thread"},
+  "rule": {"enum": ["claude_last_per_message_id", "codex_record_by_response_id", "agy_planner_response"]},
+  "usage_lines": {"type": "integer", "minimum": 0},
+  "unique_messages": {"type": "integer", "minimum": 0},
+  "other_token_records": {"type": "integer", "minimum": 0},
+  "compacted_copies": {"type": "integer", "minimum": 0},
+  "token_count_events": {"type": "integer", "minimum": 0},
+  "naive": {"$ref": "#/$defs/totals"},
+  "dedup": {"$ref": "#/$defs/totals"},
+  "token_count_naive": {"$ref": "#/$defs/totals"},
+  "token_count_dedup": {"$ref": "#/$defs/totals"}
+ },
+ "$defs": {
+  "totals": {
+   "type": "object",
+   "required": ["input", "output", "cache_write", "cache_read", "reasoning"],
+   "additionalProperties": false,
+   "properties": {
+    "input": {"type": "integer", "minimum": 0},
+    "output": {"type": "integer", "minimum": 0},
+    "cache_write": {"type": "integer", "minimum": 0},
+    "cache_read": {"type": "integer", "minimum": 0},
+    "reasoning": {"type": "integer", "minimum": 0}
+   }
+  }
+ }
+}

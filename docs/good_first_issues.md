@@ -17,14 +17,6 @@ The schema leaves open whether `tokens.input` should be `input_tokens - cached_i
 Acceptance: `docs/schema_draft.md` states the answer with a source; the parser and the expected rule agree;
 `npm test` passes.
 
-## 3. Fixture for a Codex subagent session
-
-Codex sessions spawned as subagents have `session_meta.payload.source.subagent` and `parent_thread_id`. No
-fixture covers this yet.
-
-Acceptance: one new fixture under `fixtures/codex/` with an `.expected.json`, `check_leaks.py fixtures`
-reports `TOTAL 0`, and a check in the E2E that `is_sidechain` and `parent_session_id` are set.
-
 ## 4. Cross-file dedup
 
 Resumed or forked sessions can copy history into a new file. The schema's rule 6 says the dedup key is

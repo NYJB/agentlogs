@@ -34,7 +34,7 @@ Null means "not reported by the agent", 0 means "reported as zero". Parsers must
 | Field | Claude Code (`projects/**/*.jsonl`) | Codex (`sessions/**/rollout-*.jsonl`) | Gemini antigravity-cli (step jsonl) |
 |---|---|---|---|
 | source record | `type == "assistant"` with `message.usage` | `type == "token_usage_record"` (preferred); fallback `event_msg` / `payload.type == "token_count"` | `type == "PLANNER_RESPONSE"` |
-| agent_version | `version` | `session_meta.payload.cli_version` (carried forward) | none → null |
+| agent_version | `version` | first `session_meta.payload.cli_version` (carried forward; a forked session repeats the parent's `session_meta` after its own, ignore it) | none → null |
 | session_id | `sessionId` | `session_meta.payload.id`; per record `payload.thread_id` / `payload.session_id` | Open question (file/dir name or envelope `sourceMetadata.conversationId`) |
 | message_id | `message.id` (also `requestId`) | `payload.response_id` | none → synthesize `<session>:<step_index>` |
 | parent_id | `parentUuid` (`logicalParentUuid` after compaction) | `payload.turn_id` | none |
