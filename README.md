@@ -1,5 +1,7 @@
 # usagebench
 
+Token-usage conformance tests for AI coding agent logs (Claude Code, Codex, Antigravity CLI).
+
 Stop guessing when AI coding agents break your token parser.
 
 usagebench is a test oracle for usage trackers that read Claude Code, Codex and antigravity-cli session logs:

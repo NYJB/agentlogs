@@ -29,6 +29,8 @@ compare, diff and repro --tracker run the trackers you have (ccusage, tokscale, 
 const [cmd, ...rest] = process.argv.slice(2);
 const commands: Record<string, (a: string[]) => number> = { compare, doctor: () => doctor(), audit, repro, diff };
 if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") { console.log(HELP); process.exit(cmd ? 0 : 2); }
+// `<cmd> --help` / `-h` prints help before any command code runs (no log scan, no file access).
+if (rest.includes("--help") || rest.includes("-h")) { console.log(HELP); process.exit(0); }
 if (commands[cmd]) process.exit(commands[cmd](rest));
 
 const file = rest[0];

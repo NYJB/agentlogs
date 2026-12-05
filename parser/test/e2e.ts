@@ -117,6 +117,13 @@ try {
   const exp = (f: string) => JSON.parse(readFileSync(f.replace(/\.jsonl$/, ".expected.json"), "utf8"));
   const cN = claudeFx.reduce((s, f) => s + exp(f).naive.output, 0), cD = claudeFx.reduce((s, f) => s + exp(f).dedup.output, 0);
   const xN = codexFx.reduce((s, f) => s + exp(f).token_count_naive.output, 0), xD = codexFx.reduce((s, f) => s + exp(f).token_count_dedup.output, 0);
+  // `<cmd> --help` / `-h`: help text, exit 0, under 1 s, and the command itself never runs (no writes).
+  for (const c of ["doctor", "audit", "repro", "diff", "compare", "claude", "codex", "agy"]) for (const flag of ["--help", "-h"]) {
+    const extra = c === "audit" ? ["--fix", "--yes"] : c === "repro" ? ["--out", "rp_help"] : [];
+    const t0 = Date.now(), h = cli2(c, ...extra, flag), ms = Date.now() - t0;
+    check(`${c} ${flag} prints help`, h.status === 0 && h.stdout.startsWith("usagebench:") && ms < 1000
+      && !existsSync(join(home, "rp_help")), `exit ${h.status}, ${ms} ms\n${h.stdout.slice(0, 200)}${h.stderr}`);
+  }
   const d = cli2("doctor");
   const verdict = `overstate Claude Code output by ${(cN / cD).toFixed(2)}x and Codex output by ${(xN / xD).toFixed(2)}x`;
   check("doctor (temp home)", d.status === 0 && d.stdout.includes(verdict) && d.stdout.includes(`files scanned: ${claudeFx.length}`)
