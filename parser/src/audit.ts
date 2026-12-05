@@ -1,7 +1,7 @@
-// `agentlogs audit [--fix [--yes]]`: look for plaintext secrets in the local agent logs.
+// `usagebench audit [--fix [--yes]]`: look for plaintext secrets in the local agent logs.
 // Prints type, file (relative to the log root), line and a masked preview (first 4 chars + length), never a value.
 // Without --fix nothing is written. --fix is a dry run unless --yes is given; with --yes each affected file is
-// copied to <file>.agentlogs.bak, rewritten through a temp file + rename, and re-scanned.
+// copied to <file>.usagebench.bak, rewritten through a temp file + rename, and re-scanned.
 import { copyFileSync, existsSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { logFiles, progress, readText, LOG_AGENTS, type LogFile } from "./logs.ts";
 import { findSecrets, type Hit } from "./secrets.ts";
@@ -36,7 +36,7 @@ function redact(text: string, hits: Hit[]): string | null {
 export function audit(args: string[]): number {
   const fix = args.includes("--fix"), yes = args.includes("--yes");
   const files: (LogFile & { agent: string })[] = LOG_AGENTS.flatMap((a) => logFiles(a).map((f) => ({ ...f, agent: a })));
-  console.log("agentlogs audit: read-only scan" + (fix ? (yes ? " + redaction (--fix --yes)" : " (--fix dry run: nothing is written)") : "")
+  console.log("usagebench audit: read-only scan" + (fix ? (yes ? " + redaction (--fix --yes)" : " (--fix dry run: nothing is written)") : "")
     + `; ${files.length} log files`);
   const byType = new Map<string, number>();
   let placeholders = 0, skipped = 0, findings = 0, n = 0;
@@ -67,12 +67,12 @@ export function audit(args: string[]): number {
   for (const { f, text, hits } of fixPlan) {
     const tag = `${f.rel}: ${hits.length} secret(s)`;
     if (Date.now() - f.mtimeMs < ACTIVE_MS) { console.log(`  skip (modified < 10 min ago, session may be active) ${tag}`); continue; }
-    const bak = f.path + ".agentlogs.bak";
+    const bak = f.path + ".usagebench.bak";
     if (existsSync(bak)) { console.log(`  skip (backup already exists) ${tag}`); failed++; continue; }
     const out = redact(text, hits);
     if (out === null) { console.log(`  skip (redaction would break JSON) ${tag}`); failed++; continue; }
     if (!yes) { console.log(`  would redact ${tag}`); continue; }
-    const tmp = f.path + ".agentlogs.tmp";
+    const tmp = f.path + ".usagebench.tmp";
     try {
       copyFileSync(f.path, bak);
       writeFileSync(tmp, out, "utf8");
@@ -87,7 +87,7 @@ export function audit(args: string[]): number {
       console.log(`  restored original, re-scan still found ${again.length} ${tag}`); failed++; continue;
     }
     fixed++;
-    console.log(`  redacted ${tag} (original kept at ${f.rel}.agentlogs.bak; delete it once checked)`);
+    console.log(`  redacted ${tag} (original kept at ${f.rel}.usagebench.bak; delete it once checked)`);
   }
   console.log(yes ? `\nredacted files: ${fixed}, failed or skipped: ${failed}` : "\ndry run: rerun with --fix --yes to redact");
   return 1;

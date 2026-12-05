@@ -1,5 +1,5 @@
-// agentlogs reference parser. Zero runtime dependencies; runs on Node >= 23.6 (native type stripping).
-// Normalized records follow docs/schema_draft.md (schema "agentlogs/0").
+// usagebench reference parser. Zero runtime dependencies; runs on Node >= 23.6 (native type stripping).
+// Normalized records follow docs/schema_draft.md (schema "usagebench/0").
 
 export type Agent = "claude" | "codex" | "agy";
 export type NormalizedAgent = "claude_code" | "codex" | "gemini_antigravity";
@@ -13,7 +13,7 @@ export interface Tokens {
 }
 
 export interface UsageRecord {
-  schema: "agentlogs/0";
+  schema: "usagebench/0";
   agent: NormalizedAgent;
   agent_version: string | null;
   session_id: string | null;
@@ -89,7 +89,7 @@ export function parse(agentIn: string, jsonlText: string, opts: ParseOptions = {
   const agent = agentName(agentIn);
   const out: UsageRecord[] = [];
   const base = (line: number, raw_type: string, tokens: Tokens) => ({
-    schema: "agentlogs/0" as const, agent: NORMALIZED[agent], agent_version: null as string | null,
+    schema: "usagebench/0" as const, agent: NORMALIZED[agent], agent_version: null as string | null,
     session_id: null as string | null, message_id: null as string | null, parent_id: null as string | null,
     parent_session_id: null as string | null, is_sidechain: false, timestamp: null as string | null,
     model: null as string | null, tokens, source_file: opts.sourceFile ?? "", source_line: line, raw_type,

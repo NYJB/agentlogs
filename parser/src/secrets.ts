@@ -1,5 +1,5 @@
 // Secret detectors. SENSITIVE is the same set tools/check_leaks.py uses (make_fixture refuses on it);
-// AUDIT adds the patterns `agentlogs audit` looks for in raw logs. Callers only ever get a type name, a position
+// AUDIT adds the patterns `usagebench audit` looks for in raw logs. Callers only ever get a type name, a position
 // and a length back; matched text never leaves this module except for in-place redaction by `audit --fix`.
 import { createHash } from "node:crypto";
 import { BIP39_ENGLISH } from "./bip39_english.ts";
@@ -91,7 +91,9 @@ export function findSecrets(line: string): Hit[] {
   const hits: Hit[] = [];
   for (const [type, rx] of Object.entries(AUDIT)) {
     for (const m of line.matchAll(rx)) {
-      hits.push({ type, index: m.index!, length: m[0].length, preview: mask(m[0]), placeholder: PLACEHOLDER.test(m[0]) });
+      // A PEM header with no real key body (code or docs that mention the format) is not a key.
+      const noBody = type === "private_key" && (m[0].replace(/-----[A-Z ]+-----|\\[nr]|\s/g, "").match(/[A-Za-z0-9+\/=]/g)?.length ?? 0) < 64;
+      hits.push({ type, index: m.index!, length: m[0].length, preview: mask(m[0]), placeholder: noBody || PLACEHOLDER.test(m[0]) });
     }
   }
   if (/[a-z]{3,8}(?: [a-z]{3,8}){11}/.test(line)) hits.push(...seedPhrases(line));

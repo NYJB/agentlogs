@@ -1,5 +1,5 @@
 // TypeScript port of tools/make_fixture.py: the same anonymization rules and the same expected-totals file,
-// so `agentlogs repro` output can go straight into fixtures/. Keep both in step.
+// so `usagebench repro` output can go straight into fixtures/. Keep both in step.
 import { sensitive } from "./secrets.ts";
 import { parse, report } from "./index.ts";
 

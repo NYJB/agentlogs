@@ -80,7 +80,7 @@ for (const f of walk(fixtures).sort()) {
   results.push({ fixture: rel, ok: mismatches.length === 0, mismatches });
   console.log(`${mismatches.length ? "FAIL" : "PASS"} ${rel}${mismatches.length ? "\n  " + mismatches.join("\n  ") : ""}`);
 }
-// `agentlogs compare` end to end with the stub tools: every fixture must match, and a skewed tool must fail.
+// `usagebench compare` end to end with the stub tools: every fixture must match, and a skewed tool must fail.
 const cli = join(here, "..", "src", "cli.ts");
 const stub = (t: string) => `"${process.execPath}" "${join(here, "e2e.ts")}" --stub ${t}`;
 const nCompared = walk(fixtures).filter((f) => /[\\/](claude|codex)[\\/]/.test(f)).length;
@@ -100,7 +100,7 @@ const check = (name: string, ok: boolean, detail: string) => {
   results.push({ fixture: name, ok, mismatches: ok ? [] : [detail] });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : "\n  " + detail}`);
 };
-const home = mkdtempSync(join(tmpdir(), "agentlogs_e2e_"));
+const home = mkdtempSync(join(tmpdir(), "usagebench_e2e_"));
 try {
   const proj = join(home, ".claude", "projects", "p"), sess = join(home, ".codex", "sessions", "2026", "01", "01");
   mkdirSync(proj, { recursive: true }); mkdirSync(sess, { recursive: true });
@@ -146,7 +146,7 @@ try {
   check("audit finds planted secrets, masked", a1.status === 1 && /findings: 2 \(anthropic_key 1, bip39_seed_phrase 1\)/.test(a1.stdout)
     && !a1.stdout.includes(fake) && a1.stdout.includes("secret.jsonl:1"), `exit ${a1.status}\n${a1.stdout}`);
   const a2 = cli2("audit", "--fix");
-  check("audit --fix without --yes writes nothing", readFileSync(sf, "utf8").includes(fake) && !existsSync(sf + ".agentlogs.bak"), a2.stdout);
+  check("audit --fix without --yes writes nothing", readFileSync(sf, "utf8").includes(fake) && !existsSync(sf + ".usagebench.bak"), a2.stdout);
   const old = new Date(Date.now() - 3600_000);
   utimesSync(sf, old, old);
   cli2("audit", "--fix", "--yes");
@@ -154,7 +154,7 @@ try {
   const fixedText = readFileSync(sf, "utf8");
   check("audit --fix --yes redacts, keeps JSON valid and a backup", a3.status === 0 && !fixedText.includes(fake)
     && fixedText.trim().split("\n").every((l) => { try { JSON.parse(l); return true; } catch { return false; } })
-    && readFileSync(sf + ".agentlogs.bak", "utf8").includes(fake), `exit ${a3.status}\n${a3.stdout}`);
+    && readFileSync(sf + ".usagebench.bak", "utf8").includes(fake), `exit ${a3.status}\n${a3.stdout}`);
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

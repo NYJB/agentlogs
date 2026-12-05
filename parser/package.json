@@ -1,18 +1,18 @@
 {
-  "name": "@ginipigi/agentlogs",
-  "version": "0.1.0",
+  "name": "usagebench",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "Reference parser for Claude Code, Codex and antigravity-cli usage logs, with dedup rules",
+  "description": "Conformance fixtures, log-format-change radar, doctor and secret audit for AI coding agent usage logs (Claude Code, Codex, antigravity-cli)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NYJB/agentlogs.git",
+    "url": "git+https://github.com/NYJB/usagebench.git",
     "directory": "parser"
   },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "agentlogs": "dist/cli.js"
+    "usagebench": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -23,8 +23,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepare": "npm run build",
-    "prepack": "node -e \"const fs = require('fs'); for (const f of ['README.md', 'LICENSE']) fs.copyFileSync('../' + f, f); fs.rmSync('fixtures', {recursive: true, force: true}); for (const a of ['claude', 'codex']) fs.cpSync('../fixtures/' + a, 'fixtures/' + a, {recursive: true})\"",
+    "prepack": "npm run build && node -e \"const fs = require('fs'); for (const f of ['README.md', 'LICENSE']) fs.copyFileSync('../' + f, f); fs.rmSync('fixtures', {recursive: true, force: true}); for (const a of ['claude', 'codex']) fs.cpSync('../fixtures/' + a, 'fixtures/' + a, {recursive: true})\"",
     "test": "node test/e2e.ts"
   },
   "devDependencies": {

@@ -10,8 +10,8 @@ import { parse, type UsageRecord } from "./index.ts";
 export type LogAgent = "claude" | "codex";
 export const LOG_AGENTS: LogAgent[] = ["claude", "codex"];
 
-// Files above this size are skipped by the scanners (counted as skipped); override with AGENTLOGS_MAX_FILE_MB.
-export const MAX_FILE_BYTES = Number(process.env.AGENTLOGS_MAX_FILE_MB ?? 256) * 1024 * 1024;
+// Files above this size are skipped by the scanners (counted as skipped); override with USAGEBENCH_MAX_FILE_MB.
+export const MAX_FILE_BYTES = Number(process.env.USAGEBENCH_MAX_FILE_MB ?? 256) * 1024 * 1024;
 
 export function logRoots(agent: LogAgent, env: NodeJS.ProcessEnv = process.env): string[] {
   const home = homedir();  // HOME on macOS/Linux, USERPROFILE on Windows

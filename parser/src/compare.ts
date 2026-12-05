@@ -1,4 +1,4 @@
-// `agentlogs compare`: run ccusage, tokscale and (optionally) splitrail on every bundled Claude/Codex fixture
+// `usagebench compare`: run ccusage, tokscale and (optionally) splitrail on every bundled Claude/Codex fixture
 // and compare their totals with .expected.json. Port of tools/compare_tools.py (same placement, env and
 // expected-value rules; see that file's docstring). Prints a scorecard; returns 1 on any mismatch or error.
 import { spawnSync } from "node:child_process";
@@ -142,7 +142,7 @@ export function compare(args: string[]): number {
   const fx = fixturesDir();
   const score: Record<string, { ok: number; n: number }> = {};
   for (const t of Object.keys(tools)) score[t] = { ok: 0, n: 0 };
-  const tmp = mkdtempSync(join(tmpdir(), "agentlogs_cmp_"));
+  const tmp = mkdtempSync(join(tmpdir(), "usagebench_cmp_"));
   try {
     for (const agent of ["claude", "codex"]) {
       const dir = join(fx, agent);

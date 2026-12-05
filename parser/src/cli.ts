@@ -9,20 +9,20 @@ import { repro } from "./repro.ts";
 import { diff } from "./diff.ts";
 import { logFiles, parseLenient, readText, type LogAgent } from "./logs.ts";
 
-const HELP = `agentlogs: token-usage QA for AI coding agent logs (Claude Code, Codex, antigravity-cli)
+const HELP = `usagebench: token-usage QA for AI coding agent logs (Claude Code, Codex, antigravity-cli)
 No network code; read-only (only \`audit --fix --yes\` writes, and keeps a backup).
 Log directories are found automatically (~/.claude/projects, ~/.codex/sessions; CLAUDE_CONFIG_DIR / CODEX_HOME override).
 
 usage:
-  agentlogs doctor                         how much a naive tracker would overcount on your logs
-  agentlogs audit [--fix [--yes]]          plaintext secrets in your logs (masked; --fix redacts, dry run without --yes)
-  agentlogs repro [--latest|--session <id>] [--agent claude|codex] [--tracker <name>] [--out <dir>] [--max-kb 50]
+  usagebench doctor                         how much a naive tracker would overcount on your logs
+  usagebench audit [--fix [--yes]]          plaintext secrets in your logs (masked; --fix redacts, dry run without --yes)
+  usagebench repro [--latest|--session <id>] [--agent claude|codex] [--tracker <name>] [--out <dir>] [--max-kb 50]
                                            anonymized minimal repro + expected.json + issue.md
-  agentlogs diff [--days 7]                installed trackers vs agentlogs on a temp copy of your recent logs
-  agentlogs compare [--ccusage <cmd>] [--tokscale <cmd>] [--splitrail <bin>]
+  usagebench diff [--days 7]                installed trackers vs usagebench on a temp copy of your recent logs
+  usagebench compare [--ccusage <cmd>] [--tokscale <cmd>] [--splitrail <bin>]
                                            trackers vs the bundled fixtures (scorecard)
-  agentlogs <claude|codex> [file.jsonl]    naive and deduplicated totals (all local logs when no file is given)
-  agentlogs agy <transcript.jsonl>         same for an antigravity-cli transcript
+  usagebench <claude|codex> [file.jsonl]    naive and deduplicated totals (all local logs when no file is given)
+  usagebench agy <transcript.jsonl>         same for an antigravity-cli transcript
 
 compare, diff and repro --tracker run the trackers you have (ccusage, tokscale, splitrail); they may go online.`;
 
@@ -59,7 +59,7 @@ try {
     else Object.assign(res, { naive: sum(naive), dedup: sum(dedup), token_count_naive: sum(tcn), token_count_dedup: sum(tcd) });
     console.log(JSON.stringify(res, null, 1));
   } else {
-    console.error(cmd === "agy" ? "agentlogs agy needs a transcript file" : `unknown command "${cmd}"\n\n${HELP}`);
+    console.error(cmd === "agy" ? "usagebench agy needs a transcript file" : `unknown command "${cmd}"\n\n${HELP}`);
     process.exit(2);
   }
 } catch (e) {
