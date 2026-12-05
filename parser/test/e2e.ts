@@ -19,7 +19,7 @@ function walk(d: string): string[] {
 
 // `node test/e2e.ts --stub <ccusage|tokscale> ...` stands in for that tool in the `compare` check below: it reads
 // the log `compare` placed under CLAUDE_CONFIG_DIR / CODEX_HOME, runs the parser and prints the tool's JSON shape.
-// STUB_SKEW=1 adds one output token, to check that a mismatch is caught.
+// STUB_SKEW=1 adds one output token, to check that a mismatch is caught; STUB_EMPTY=1 prints JSON without totals.
 if (process.argv[2] === "--stub") {
   const tool = process.argv[3], rest = process.argv.slice(4);
   if (rest.includes("--version")) { console.log(`${tool}-stub`); process.exit(0); }
@@ -30,6 +30,7 @@ if (process.argv[2] === "--stub") {
   if (agent === "codex") t.input -= t.cache_read;  // both tools report uncached input
   t.output += Number(process.env.STUB_SKEW ?? 0);
   console.log("notice line before the JSON");
+  if (process.env.STUB_EMPTY === "1") { console.log(tool === "ccusage" ? '{"totals":{}}' : '{"entries":[]}'); process.exit(0); }
   console.log(JSON.stringify(tool === "ccusage"
     ? { totals: { inputTokens: t.input, outputTokens: t.output, cacheCreationTokens: t.cache_write,
         cacheReadTokens: t.cache_read, reasoningOutputTokens: t.reasoning } }
@@ -83,14 +84,17 @@ for (const f of walk(fixtures).sort()) {
 // `usagebench compare` end to end with the stub tools: every fixture must match, and a skewed tool must fail.
 const cli = join(here, "..", "src", "cli.ts");
 const stub = (t: string) => `"${process.execPath}" "${join(here, "e2e.ts")}" --stub ${t}`;
-const nCompared = walk(fixtures).filter((f) => /[\\/](claude|codex)[\\/]/.test(f)).length;
-for (const skew of ["0", "1"]) {
+// a `.original` + `.continued` pair is one compared case (both logs in one home, expected = their sum)
+const nCompared = new Set(walk(fixtures).filter((f) => /[\\/](claude|codex)[\\/]/.test(f))
+  .map((f) => f.replace(/\.(original|continued)\.jsonl$/, ".jsonl"))).size;
+for (const [skew, empty] of [["0", "0"], ["1", "0"], ["0", "1"]]) {
   const r = spawnSync(process.execPath, [cli, "compare", "--ccusage", stub("ccusage"), "--tokscale", stub("tokscale")],
-    { encoding: "utf8", windowsHide: true, env: { ...process.env, STUB_SKEW: skew } });
+    { encoding: "utf8", windowsHide: true, env: { ...process.env, STUB_SKEW: skew, STUB_EMPTY: empty } });
   const card = r.stdout.slice(r.stdout.indexOf("scorecard"));
-  const want = skew === "0" ? { status: 0, line: `: ${nCompared}/${nCompared}` } : { status: 1, line: `: 0/${nCompared}` };
-  const ok = r.status === want.status && card.split("\n").filter((l) => l.endsWith(want.line)).length === 2;
-  const name = `compare (stub tools, skew ${skew})`;
+  const want = skew === "0" && empty === "0" ? { status: 0, line: `: ${nCompared}/${nCompared}` } : { status: 1, line: `: 0/${nCompared}` };
+  const ok = r.status === want.status && card.split("\n").filter((l) => l.endsWith(want.line)).length === 2
+    && (empty === "0" || r.stdout.includes("no totals reported"));
+  const name = `compare (stub tools, ${empty === "1" ? "empty totals" : "skew " + skew})`;
   results.push({ fixture: name, ok, mismatches: ok ? [] : [`exit ${r.status}, ${card || r.stderr}`] });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : "\n  exit " + r.status + "\n  " + (card || r.stderr)}`);
 }
@@ -149,6 +153,17 @@ ${v.stdout}${v.stderr}`);
   check("repro (codex, anonymized, expected matches parser)", r.status === 0 && !sensitive(rep).length && !rerr.length
     && JSON.stringify(rgot.token_count_dedup) === JSON.stringify(rexp.token_count_dedup)
     && Buffer.byteLength(rep) <= 50 * 1024 + 2048 && existsSync(join(home, "rp", "issue.md")), `exit ${r.status} ${r.stderr} ${rerr}`);
+
+  // diff: trackers (stub) run on a copy of the logs; the zeroed claude-code#95555 copies must not add reasoning
+  const df = cli2("diff", "--days", "0", "--ccusage", stub("ccusage"));
+  check("diff (stub tracker) matches on both agents", df.status === 0
+    && df.stdout.split("\n").filter((l) => l.trim() === "ccusage: match").length === 2, `exit ${df.status}\n${df.stdout}${df.stderr}`);
+  // bad numbers: message on stderr, exit 2, nothing written
+  for (const a of [["diff", "--days", "abc"], ["diff", "--days", "-1"], ["repro", "--max-kb", "0"], ["repro", "--max-kb", "-5"], ["repro", "--max-kb", "x"]]) {
+    const b = cli2(...a, "--out", "rp_bad");
+    check(`${a.join(" ")} rejected`, b.status === 2 && /must be a number/.test(b.stderr) && !existsSync(join(home, "rp_bad")),
+      `exit ${b.status}\n${b.stdout}${b.stderr}`);
+  }
 
   // planted secrets: found, masked, then redacted in place by --fix --yes (file aged past the 10-minute guard)
   const fake = "sk-ant-api03-" + "Zq7".repeat(12);

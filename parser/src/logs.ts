@@ -2,7 +2,7 @@
 // Defaults (same on Windows, macOS and Linux, under the user's home):
 //   Claude Code: ~/.claude/projects and ~/.config/claude/projects; CLAUDE_CONFIG_DIR (comma-separated) overrides.
 //   Codex: ~/.codex/sessions (and archived_sessions); CODEX_HOME overrides ~/.codex.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import { parse, type UsageRecord } from "./index.ts";
@@ -30,16 +30,27 @@ export function logRoots(agent: LogAgent, env: NodeJS.ProcessEnv = process.env):
 export interface LogFile { root: string; path: string; rel: string; size: number; mtimeMs: number }
 
 // Every *.jsonl under the roots; unreadable directories and files are skipped silently.
+// Symlinked directories and files are followed; a directory reached twice (symlink cycle) is walked once.
 export function logFiles(agent: LogAgent, env: NodeJS.ProcessEnv = process.env): LogFile[] {
   const out: LogFile[] = [];
+  const seen = new Set<string>();
   for (const root of logRoots(agent, env)) {
     const walk = (d: string) => {
       let ents;
-      try { ents = readdirSync(d, { withFileTypes: true }); } catch { return; }
+      try {
+        const real = realpathSync(d);
+        if (seen.has(real)) return;
+        seen.add(real);
+        ents = readdirSync(d, { withFileTypes: true });
+      } catch { return; }
       for (const e of ents) {
         const p = join(d, e.name);
-        if (e.isDirectory()) walk(p);
-        else if (e.isFile() && e.name.endsWith(".jsonl")) {
+        let isDir = e.isDirectory(), isFile = e.isFile();
+        if (e.isSymbolicLink()) {
+          try { const s = statSync(p); isDir = s.isDirectory(); isFile = s.isFile(); } catch { continue; }  // dangling link
+        }
+        if (isDir) walk(p);
+        else if (isFile && e.name.endsWith(".jsonl")) {
           try {
             const s = statSync(p);
             out.push({ root, path: p, rel: relative(root, p).replaceAll("\\", "/"), size: s.size, mtimeMs: s.mtimeMs });

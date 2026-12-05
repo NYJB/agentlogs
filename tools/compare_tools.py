@@ -6,7 +6,8 @@ Tools named in tools/report_exclude.json are left out of --out (one note line in
 
 Tools: ccusage and tokscale through `npx -y <tool>@latest` (needs network the first time), splitrail from
 --splitrail or PATH. Each fixture gets its own temporary home (HOME, USERPROFILE, CLAUDE_CONFIG_DIR,
-CODEX_HOME). Tools run one at a time, offline pricing, no retries. The report holds versions and token
+CODEX_HOME); a `<case>.original` + `<case>.continued` pair shares one home and is compared with the sum of
+both expected files. Tools run one at a time, offline pricing, no retries. The report holds versions and token
 numbers only, never paths. splitrail resolves the home through the OS on Windows, so its other analyzers
 may read the real home; only its "Claude Code" and "Codex CLI" rows are used.
 
@@ -36,14 +37,14 @@ def run(cmd, env, timeout=300):
     return json.loads(out[out.find("{"):])  # ccusage/tokscale may print a notice first
 
 
-def place(agent, fixture, home):
+def place(agent, fixture, home, n=0):
     first = [json.loads(l) for l in fixture.read_text(encoding="utf-8").splitlines() if l.strip()]
     if agent == "claude":
         sid = next((o["sessionId"] for o in first if o.get("sessionId")), "session")
-        dst = home / ".claude" / "projects" / "fixture" / f"{sid}.jsonl"
+        dst = home / ".claude" / "projects" / "fixture" / (f"{sid}-{n}.jsonl" if n else f"{sid}.jsonl")
     else:
         dst = home / ".codex" / "sessions" / "2026" / "01" / "01" / \
-            "rollout-2026-01-01T00-00-00-0199a000-0000-7000-8000-000000000001.jsonl"
+            f"rollout-2026-01-01T00-00-00-0199a000-0000-7000-8000-00000000000{n + 1}.jsonl"
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(fixture, dst)
 
@@ -111,22 +112,33 @@ def main(argv):
     tmp = Path(tempfile.mkdtemp(prefix="usagebench_cmp_"))
     rows, raw = [], {}
     try:
+        cases = {}  # <case>.original + <case>.continued -> one case
         for exp_path in sorted(ROOT.glob("fixtures/*/*.expected.json")):
             agent = exp_path.parent.name
             if agent not in ("claude", "codex"):
                 continue
-            exp = json.loads(exp_path.read_text(encoding="utf-8"))
-            fx = exp_path.with_name(exp_path.name.replace(".expected.json", ".jsonl"))
-            name = f"{agent}/{fx.stem}"
-            home = tmp / fx.stem / "home"; place(agent, fx, home)
+            stem = exp_path.name.replace(".expected.json", "")
+            key = stem.removesuffix(".original").removesuffix(".continued")
+            cases.setdefault((agent, key), []).append(exp_path)
+        for (agent, key), members in cases.items():
+            name = f"{agent}/{key}"
+            home = tmp / key / "home"
+            e = dict.fromkeys(F, 0)
+            for i, exp_path in enumerate(members):
+                place(agent, exp_path.with_name(exp_path.name.replace(".expected.json", ".jsonl")), home, i)
+                one = expected_in_tool_terms(agent, json.loads(exp_path.read_text(encoding="utf-8")))
+                for k in F:
+                    e[k] += one.get(k) or 0
             env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                        CLAUDE_CONFIG_DIR=str(home / ".claude"), CODEX_HOME=str(home / ".codex"))
-            e = expected_in_tool_terms(agent, exp)
             for tool, fn in tools.items():
                 try:
                     got = fn(agent, env)
                 except Exception as x:
                     rows.append((name, tool, None, e, f"error: {x}")); continue
+                # empty/None totals are a mismatch, never a crash or a silent match
+                if not isinstance(got, dict) or all(got.get(k) is None for k in F if k != "reasoning"):
+                    rows.append((name, tool, None, e, "diff: no totals reported")); continue
                 diff = {k: got[k] - e[k] for k in F if got.get(k) is not None and got[k] != e[k]}
                 # Tools that do not report reasoning (None/0 while expected > 0) are noted, not counted as a diff.
                 if "reasoning" in diff and not got.get("reasoning"):

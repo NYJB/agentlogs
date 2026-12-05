@@ -31,15 +31,15 @@ function runJson(cmd: string, env: NodeJS.ProcessEnv): any {
   return JSON.parse(out.slice(out.indexOf("{")));  // ccusage/tokscale may print a notice first
 }
 
-export function place(agent: string, fixture: string, home: string): void {
+export function place(agent: string, fixture: string, home: string, n = 0): void {
   let dst: string;
   if (agent === "claude") {
     const lines = readFileSync(fixture, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
     const sid = lines.find((o) => o.sessionId)?.sessionId ?? "session";
-    dst = join(home, ".claude", "projects", "fixture", `${sid}.jsonl`);
+    dst = join(home, ".claude", "projects", "fixture", `${sid}${n ? "-" + n : ""}.jsonl`);
   } else {
     dst = join(home, ".codex", "sessions", "2026", "01", "01",
-      "rollout-2026-01-01T00-00-00-0199a000-0000-7000-8000-000000000001.jsonl");
+      `rollout-2026-01-01T00-00-00-0199a000-0000-7000-8000-00000000000${n + 1}.jsonl`);
   }
   mkdirSync(dirname(dst), { recursive: true });
   copyFileSync(fixture, dst);
@@ -90,14 +90,17 @@ export function expectedInToolTerms(agent: string, exp: any): Totals {
 // Environment that points every tracker at a throwaway home holding only the logs placed there.
 export function homeEnv(home: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home,
-    CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") };
+    CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex"),
+    XDG_CONFIG_HOME: join(home, ".config"), XDG_CACHE_HOME: join(home, ".cache"), XDG_DATA_HOME: join(home, ".local", "share") };
   // keep npx's cache where it was (on Linux/macOS it lives under HOME)
   if (process.platform !== "win32" && !env.npm_config_cache) env.npm_config_cache = join(homedir(), ".npm");
   return env;
 }
 
 // "match", or "diff <field> +n, ..." (tool minus expected).
-export function delta(got: Totals, e: Totals): string {
+export function delta(got: Totals | null | undefined, e: Totals): string {
+  // empty/undefined totals (tracker printed nothing usable) are a mismatch, never a crash or a silent match
+  if (!got || typeof got !== "object" || F.every((k) => k === "reasoning" || got[k] == null)) return "diff: no totals reported";
   const diff = F.filter((k) => got[k] != null && got[k] !== e[k]);
   // A tool that does not report reasoning (null/0 while expected > 0) is not a diff.
   const real = diff.filter((k) => !(k === "reasoning" && !got[k]));
@@ -147,13 +150,20 @@ export function compare(args: string[]): number {
     for (const agent of ["claude", "codex"]) {
       const dir = join(fx, agent);
       if (!existsSync(dir)) continue;
+      // `<case>.original.*` + `<case>.continued.*` are one case: both logs go into one home, expected = their sum
+      const cases = new Map<string, string[]>();
       for (const f of readdirSync(dir).filter((n) => n.endsWith(".expected.json")).sort()) {
-        const exp = JSON.parse(readFileSync(join(dir, f), "utf8"));
-        const stem = f.replace(/\.expected\.json$/, "");
+        const stem = f.replace(/\.expected\.json$/, ""), key = stem.replace(/\.(original|continued)$/, "");
+        cases.set(key, [...(cases.get(key) ?? []), stem]);
+      }
+      for (const [stem, members] of cases) {
         const home = join(tmp, stem, "home");
-        place(agent, join(dir, `${stem}.jsonl`), home);
+        const exps = members.map((m, i) => {
+          place(agent, join(dir, `${m}.jsonl`), home, i);
+          return expectedInToolTerms(agent, JSON.parse(readFileSync(join(dir, `${m}.expected.json`), "utf8")));
+        });
         const env = homeEnv(home);
-        const e = expectedInToolTerms(agent, exp);
+        const e: Totals = Object.fromEntries(F.map((k) => [k, exps.reduce((s, x) => s + (x[k] ?? 0), 0)]));
         for (const [tool, { fn }] of Object.entries(tools)) {
           score[tool].n++;
           let result: string;

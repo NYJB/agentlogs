@@ -35,7 +35,9 @@ function trim(agent: LogAgent, lines: string[], objs: any[], maxBytes: number): 
 export function repro(args: string[]): number {
   const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
   const want = opt("--agent") as LogAgent | undefined, sid = opt("--session"), tracker = opt("--tracker");
-  const maxBytes = Number(opt("--max-kb") ?? 50) * 1024;
+  const maxKb = Number(opt("--max-kb") ?? 50);
+  if (!Number.isFinite(maxKb) || maxKb <= 0) { console.error("--max-kb must be a number > 0"); return 2; }
+  const maxBytes = maxKb * 1024;
   if (want && !LOG_AGENTS.includes(want)) { console.error("--agent must be claude or codex"); return 2; }
   const cands: (LogFile & { agent: LogAgent })[] = (want ? [want] : LOG_AGENTS)
     .flatMap((a) => logFiles(a).map((f) => ({ ...f, agent: a })))

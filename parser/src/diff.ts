@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { logFiles, parseLenient, readText, MAX_FILE_BYTES, LOG_AGENTS, type LogAgent } from "./logs.ts";
-import { usage, type Totals, type UsageRecord } from "./index.ts";
+import { usage, zeroedTop, type Totals, type UsageRecord } from "./index.ts";
 import { delta, expectedInToolTerms, homeEnv, installedTrackers } from "./compare.ts";
 
 const F = ["input", "output", "cache_write", "cache_read", "reasoning"] as const;
@@ -13,6 +13,7 @@ const F = ["input", "output", "cache_write", "cache_read", "reasoning"] as const
 export function diff(args: string[]): number {
   const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
   const days = Number(opt("--days") ?? 7);
+  if (!Number.isFinite(days) || days < 0) { console.error("--days must be a number >= 0 (0 = any time)"); return 2; }
   const since = days > 0 ? Date.now() - days * 86400_000 : 0;
   const tools = installedTrackers(args);
   if (!Object.keys(tools).length) {
@@ -40,7 +41,7 @@ export function diff(args: string[]): number {
         copyFileSync(f.path, dst);
         bytes += f.size; used++;
         const { records } = parseLenient(agent, text);
-        if (agent === "claude") for (const r of records) last.set(JSON.stringify([r.session_id, r.message_id]), r);
+        if (agent === "claude") { for (const r of records) if (!zeroedTop(r.tokens)) last.set(JSON.stringify([r.session_id, r.message_id]), r); }
         else {
           const t = usage("codex", records, { dedup: true, source: "token_count" });
           for (const k of F) ours[k] += t[k];
