@@ -35,6 +35,30 @@ Log directories are found automatically on Windows, macOS and Linux (`~/.claude/
 Output is counts and ratios only. On one maintainer machine (11,454 Claude Code session files, 77 Codex sessions)
 it reported that summing every usage line would overstate Claude Code output tokens 4.19x and Codex output 1.09x.
 
+## Secret check after every Claude Code turn (Stop hook)
+
+Add to `~/.claude/settings.json` (merge into an existing `"hooks"` key if you have one; `Stop` takes no matcher):
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "npx --yes usagebench@latest audit --latest --quiet", "timeout": 60 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`audit --latest --quiet` reads only the most recently modified session file. It prints nothing when that file is
+clean; otherwise it exits 1 with one masked line per secret type (counts only, no values or paths), which Claude Code
+shows as a non-blocking hook error. It never rewrites anything; run `usagebench audit --fix` yourself to redact.
+The first `npx` run needs network to download the package. With `npm install -g usagebench`, use
+`"command": "usagebench audit --latest --quiet"` instead (offline, faster).
+
 ## Tool compatibility
 
 | tool | version | result | note |
@@ -72,6 +96,7 @@ npx usagebench --help
 npx usagebench doctor                 # naive vs deduplicated totals on your logs
 npx usagebench audit                  # plaintext secrets in your logs, masked (exit 1 if any)
 npx usagebench audit --fix            # dry run; add --yes to redact (backup: <file>.usagebench.bak)
+npx usagebench audit --latest --quiet  # newest session file only, silent when clean (Stop hook)
 npx usagebench repro --latest --agent claude   # repro.jsonl + expected.json + issue.md
 npx usagebench compare                # ccusage and tokscale vs the bundled fixtures (scorecard)
 npx usagebench diff --ccusage "npx -y ccusage@latest"   # a tracker vs usagebench on your last 7 days

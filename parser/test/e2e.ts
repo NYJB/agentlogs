@@ -194,6 +194,14 @@ ${v.stdout}${v.stderr}`);
     && !a1.stdout.includes(fake) && a1.stdout.includes("secret.jsonl:1"), `exit ${a1.status}\n${a1.stdout}`);
   const a2 = cli2("audit", "--fix");
   check("audit --fix without --yes writes nothing", readFileSync(sf, "utf8").includes(fake) && !existsSync(sf + ".usagebench.bak"), a2.stdout);
+  // --latest --quiet (Stop hook): only the newest file (secret.jsonl), stdout empty, one masked stderr line per type, no path
+  const tq = Date.now(), q1 = cli2("audit", "--latest", "--quiet"), qms = Date.now() - tq;
+  check("audit --latest --quiet: newest file, one line per type, masked", q1.status === 1 && q1.stdout === ""
+    && q1.stderr.trim().split("\n").length === 3 && /^usagebench audit: 1 anthropic_key in the latest claude session log/m.test(q1.stderr)
+    && !q1.stderr.includes(fake) && !q1.stderr.includes("secret.jsonl") && qms < 5000, `exit ${q1.status}, ${qms} ms\n${q1.stdout}${q1.stderr}`);
+  const lf = cli2("audit", "--latest", "--fix", "--yes");
+  check("audit --latest --fix refused, nothing written", lf.status === 2 && readFileSync(sf, "utf8").includes(fake)
+    && !existsSync(sf + ".usagebench.bak"), `exit ${lf.status}\n${lf.stdout}${lf.stderr}`);
   const old = new Date(Date.now() - 3600_000);
   utimesSync(sf, old, old);
   cli2("audit", "--fix", "--yes");
@@ -203,6 +211,9 @@ ${v.stdout}${v.stderr}`);
     && fixedText.trim().split("\n").every((l) => { try { JSON.parse(l); return true; } catch { return false; } })
     && readFileSync(sf + ".usagebench.bak", "utf8").includes(fake) && !fixedText.includes("Tr0ub")
     && fixedText.includes("[REDACTED:db_url_password]@db.internal"), `exit ${a3.status}\n${a3.stdout}\n${fixedText}`);
+  const q2 = cli2("audit", "--latest", "--quiet");
+  check("audit --latest --quiet silent when the newest file is clean", q2.status === 0 && q2.stdout === "" && q2.stderr === "",
+    `exit ${q2.status}\n${q2.stdout}${q2.stderr}`);
 } finally {
   rmSync(home, { recursive: true, force: true });
 }
@@ -212,6 +223,32 @@ for (const f of walk(join(fixtures, "claude")).filter((f) => f.includes("compact
   const want = JSON.parse(readFileSync(f.replace(/\.jsonl$/, ".expected.json"), "utf8")).unique_messages;
   const got = expectedFor("claude", readFileSync(f, "utf8")).unique_messages;
   check(`anon expectedFor unique_messages ${basename(f)}`, got === want, `expected ${want}, got ${got}`);
+}
+
+// doctor counts sidechain rows/files and assistant messages with server tool blocks (a quoted mention in user text is not one)
+const sc = mkdtempSync(join(tmpdir(), "usagebench_sc_"));
+try {
+  const sp = join(sc, ".claude", "projects", "p"), sub = join(sp, "s1", "subagents");
+  mkdirSync(sub, { recursive: true });
+  const u = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  const row = (o: object) => JSON.stringify({ sessionId: "s1", ...o });
+  writeFileSync(join(sub, "agent-a.jsonl"), [row({ type: "assistant", isSidechain: true, message: { id: "m_a", usage: u, content: [] } }),
+    row({ type: "user", isSidechain: true, message: { content: "hi" } })].join("\n") + "\n");
+  writeFileSync(join(sub, "agent-b.jsonl"), row({ type: "user", isSidechain: false, message: { content: "x" } }) + "\n");
+  writeFileSync(join(sp, "s1.jsonl"), [
+    row({ type: "user", isSidechain: false, message: { content: '{"type":"server_tool_use"} "isSidechain":true' } }),
+    row({ type: "assistant", isSidechain: false, message: { id: "m_w", usage: u, content: [{ type: "server_tool_use", name: "web_search", id: "t", input: {} }] } }),
+    row({ type: "assistant", isSidechain: false, message: { id: "m_w", usage: u, content: [{ type: "web_search_tool_result", tool_use_id: "t", content: [] }] } }),
+  ].join("\n") + "\n");
+  const senv: NodeJS.ProcessEnv = { ...process.env, HOME: sc, USERPROFILE: sc };
+  delete senv.CLAUDE_CONFIG_DIR; delete senv.CODEX_HOME;
+  const sd = spawnSync(process.execPath, [cli, "doctor"], { encoding: "utf8", windowsHide: true, env: senv, cwd: sc });
+  check("doctor sidechain and server tool counts", sd.status === 0
+    && sd.stdout.includes("sidechain (subagent) rows: 2; files with isSidechain rows or under subagents/: 2")
+    && sd.stdout.includes("(server_tool_use / web_search_tool_result): 1; on the Claude API web searches are billed per search"),
+    `exit ${sd.status}\n${sd.stdout}${sd.stderr}`);
+} finally {
+  rmSync(sc, { recursive: true, force: true });
 }
 
 // audit --fix on a big log dir under a small heap: files are handled one at a time and streamed, never all in memory

@@ -20,6 +20,8 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   const s: AgentScan = { files: 0, skipped: 0, bad: 0, naive: zero(), dedup: zero(), extra: {} };
   const claudeLast = new Map<string, UsageRecord>();
   let usageLines = 0, repeated = 0, zeroedCopies = 0, compactedSessions = 0, tcEvents = 0, tcReemit = 0, sessions = 0;
+  let sideRows = 0, sideFiles = 0;
+  const serverToolMsgs = new Set<string>();
   const tc = { naive: zero(), dedup: zero() };
   for (const f of files) {
     tick();
@@ -29,6 +31,19 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
     const { records, bad } = parseLenient(agent, text);
     s.bad += bad;
     if (agent === "claude") {
+      // compact JSON as Claude Code writes it; inside a string these would be escaped (\"), so text never matches
+      const side = text.split('"isSidechain":true').length - 1;
+      sideRows += side;
+      if (side || f.rel.includes("/subagents/")) sideFiles++;
+      if (text.includes('"type":"server_tool_use"') || text.includes('"type":"web_search_tool_result"'))
+        for (const l of text.split("\n")) {
+          if (!/"type":"(?:server_tool_use|web_search_tool_result)"/.test(l)) continue;
+          try {
+            const o = JSON.parse(l), c = o?.message?.content;
+            if (o?.type === "assistant" && Array.isArray(c) && c.some((b) => b?.type === "server_tool_use" || b?.type === "web_search_tool_result"))
+              serverToolMsgs.add(String(o.message.id ?? o.uuid));
+          } catch { /* counted as invalid elsewhere */ }
+        }
       for (const r of records) {
         const k = JSON.stringify([r.session_id, r.message_id]);
         usageLines++;
@@ -51,7 +66,7 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   }
   if (agent === "claude") {
     for (const r of claudeLast.values()) for (const x of F) s.dedup[x] += r.tokens[x] ?? 0;
-    s.extra = { usageLines, repeated, zeroedCopies };
+    s.extra = { usageLines, repeated, zeroedCopies, sideRows, sideFiles, serverToolMsgs: serverToolMsgs.size };
   } else {
     s.extra = { sessions, compactedSessions, tcEvents, tcReemit };
     s.tc = tc;
@@ -97,6 +112,9 @@ export function doctor(): number {
         + `cache_read ${fmt(s.naive.cache_read)} vs ${fmt(s.dedup.cache_read)} (${ratio(s.naive.cache_read, s.dedup.cache_read)})`);
       out.push(`  rows with all 4 top-level usage counters 0 but usage.cache_creation or usage.iterations[0] non-zero: `
         + `${fmt(s.extra.zeroedCopies)} (see anthropics/claude-code#95555)`);
+      out.push(`  sidechain (subagent) rows: ${fmt(s.extra.sideRows)}; files with isSidechain rows or under subagents/: ${fmt(s.extra.sideFiles)}`);
+      out.push(`  assistant messages with server tool blocks (server_tool_use / web_search_tool_result): ${fmt(s.extra.serverToolMsgs)}`
+        + (s.extra.serverToolMsgs ? "; on the Claude API web searches are billed per search, outside the token fields (usage.server_tool_use.web_search_requests)" : ""));
       out.push(...retention(all.claude));
       if (s.dedup.output) verdict.push(`Claude Code output by ${ratio(s.naive.output, s.dedup.output)}`);
     } else {

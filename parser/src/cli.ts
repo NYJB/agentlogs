@@ -17,6 +17,8 @@ usage:
   usagebench --version | -v                 package version
   usagebench doctor                         how much a naive tracker would overcount on your logs
   usagebench audit [--fix [--yes]]          plaintext secrets in your logs (masked; --fix redacts, dry run without --yes)
+  usagebench audit --latest [--quiet]       same, only the most recently modified session file (for a Stop hook;
+                                           --quiet: silent when clean, one stderr line per secret type otherwise)
   usagebench repro [--latest|--session <id>] [--agent claude|codex] [--tracker <name>] [--out <dir>] [--max-kb 50]
                                            anonymized minimal repro + expected.json + issue.md
   usagebench diff [--days 7]                installed trackers vs usagebench on a temp copy of your recent logs
