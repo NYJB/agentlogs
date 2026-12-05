@@ -1,20 +1,67 @@
 #!/usr/bin/env node
-// Usage: agentlogs <claude|codex|agy> <file.jsonl>   -> prints JSON totals (naive and dedup)
-//        agentlogs compare [--ccusage <cmd>] [--tokscale <cmd>] [--splitrail <bin>]   -> tool scorecard
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { report } from "./index.ts";
+import { report, usage, type Totals, type UsageRecord } from "./index.ts";
 import { compare } from "./compare.ts";
+import { doctor } from "./doctor.ts";
+import { audit } from "./audit.ts";
+import { repro } from "./repro.ts";
+import { diff } from "./diff.ts";
+import { logFiles, parseLenient, readText, type LogAgent } from "./logs.ts";
 
-const [agent, file] = process.argv.slice(2);
-if (agent === "compare") process.exit(compare(process.argv.slice(3)));
-if (!agent || !file) {
-  console.error("usage: agentlogs <claude|codex|agy> <file.jsonl>\n" +
-    "       agentlogs compare [--ccusage <cmd>] [--tokscale <cmd>] [--splitrail <bin>]");
-  process.exit(2);
-}
+const HELP = `agentlogs: token-usage QA for AI coding agent logs (Claude Code, Codex, antigravity-cli)
+No network code; read-only (only \`audit --fix --yes\` writes, and keeps a backup).
+Log directories are found automatically (~/.claude/projects, ~/.codex/sessions; CLAUDE_CONFIG_DIR / CODEX_HOME override).
+
+usage:
+  agentlogs doctor                         how much a naive tracker would overcount on your logs
+  agentlogs audit [--fix [--yes]]          plaintext secrets in your logs (masked; --fix redacts, dry run without --yes)
+  agentlogs repro [--latest|--session <id>] [--agent claude|codex] [--tracker <name>] [--out <dir>] [--max-kb 50]
+                                           anonymized minimal repro + expected.json + issue.md
+  agentlogs diff [--days 7]                installed trackers vs agentlogs on a temp copy of your recent logs
+  agentlogs compare [--ccusage <cmd>] [--tokscale <cmd>] [--splitrail <bin>]
+                                           trackers vs the bundled fixtures (scorecard)
+  agentlogs <claude|codex> [file.jsonl]    naive and deduplicated totals (all local logs when no file is given)
+  agentlogs agy <transcript.jsonl>         same for an antigravity-cli transcript
+
+compare, diff and repro --tracker run the trackers you have (ccusage, tokscale, splitrail); they may go online.`;
+
+const [cmd, ...rest] = process.argv.slice(2);
+const commands: Record<string, (a: string[]) => number> = { compare, doctor: () => doctor(), audit, repro, diff };
+if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") { console.log(HELP); process.exit(cmd ? 0 : 2); }
+if (commands[cmd]) process.exit(commands[cmd](rest));
+
+const file = rest[0];
 try {
-  console.log(JSON.stringify(report(agent, readFileSync(file, "utf8"), { sourceFile: basename(file) }), null, 1));
+  if (file) {
+    console.log(JSON.stringify(report(cmd, readFileSync(file, "utf8"), { sourceFile: basename(file) }), null, 1));
+  } else if (cmd === "claude" || cmd === "codex") {
+    // All local logs of this agent; per file for Codex, (sessionId, message.id) across files for Claude.
+    const agent = cmd as LogAgent, all: UsageRecord[] = [];
+    const sum = (ts: Totals[]) => ts.reduce((a, t) => { for (const k of Object.keys(a) as (keyof Totals)[]) a[k] += t[k]; return a; },
+      { input: 0, output: 0, cache_write: 0, cache_read: 0, reasoning: 0 } as Totals);
+    const naive: Totals[] = [], dedup: Totals[] = [], tcn: Totals[] = [], tcd: Totals[] = [];
+    let files = 0;
+    for (const f of logFiles(agent)) {
+      const text = readText(f);
+      if (text === null) continue;
+      files++;
+      const { records } = parseLenient(agent, text);
+      if (agent === "claude") all.push(...records);
+      else {
+        naive.push(usage(agent, records, { dedup: false })); dedup.push(usage(agent, records));
+        tcn.push(usage(agent, records, { dedup: false, source: "token_count" }));
+        tcd.push(usage(agent, records, { source: "token_count" }));
+      }
+    }
+    const res: Record<string, unknown> = { agent, files };
+    if (agent === "claude") Object.assign(res, { naive: usage(agent, all, { dedup: false }), dedup: usage(agent, all) });
+    else Object.assign(res, { naive: sum(naive), dedup: sum(dedup), token_count_naive: sum(tcn), token_count_dedup: sum(tcd) });
+    console.log(JSON.stringify(res, null, 1));
+  } else {
+    console.error(cmd === "agy" ? "agentlogs agy needs a transcript file" : `unknown command "${cmd}"\n\n${HELP}`);
+    process.exit(2);
+  }
 } catch (e) {
   console.error(String((e as Error).message ?? e));
   process.exit(1);

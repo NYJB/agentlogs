@@ -1,10 +1,12 @@
 // End-to-end check: run the parser on every fixtures/**/*.jsonl and compare with its .expected.json
 // (written by tools/make_fixture.py). Exact match required. Artifact: parser/e2e_result.json.
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join, relative, dirname } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, report } from "../src/index.ts";
+import { sensitive } from "../src/secrets.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -92,6 +94,77 @@ for (const skew of ["0", "1"]) {
   results.push({ fixture: name, ok, mismatches: ok ? [] : [`exit ${r.status}, ${card || r.stderr}`] });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : "\n  exit " + r.status + "\n  " + (card || r.stderr)}`);
 }
+
+// Local-log commands against a temp home holding the fixtures (doctor, audit, audit --fix, repro, totals).
+const check = (name: string, ok: boolean, detail: string) => {
+  results.push({ fixture: name, ok, mismatches: ok ? [] : [detail] });
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : "\n  " + detail}`);
+};
+const home = mkdtempSync(join(tmpdir(), "agentlogs_e2e_"));
+try {
+  const proj = join(home, ".claude", "projects", "p"), sess = join(home, ".codex", "sessions", "2026", "01", "01");
+  mkdirSync(proj, { recursive: true }); mkdirSync(sess, { recursive: true });
+  const claudeFx = walk(join(fixtures, "claude")), codexFx = walk(join(fixtures, "codex"));
+  // anonymized fixtures reuse fake session ids; make them distinct so totals across files simply add up
+  claudeFx.forEach((f, i) => writeFileSync(join(proj, basename(f)),
+    readFileSync(f, "utf8").replace(/"sessionId":\s*"/g, `$&f${i}-`)));
+  codexFx.forEach((f, i) => copyFileSync(f, join(sess, `rollout-${i}.jsonl`)));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: "", CODEX_HOME: "" };
+  delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
+  const cli2 = (...a: string[]) => spawnSync(process.execPath, [cli, ...a], { encoding: "utf8", windowsHide: true, env, cwd: home });
+
+  // expected numbers straight from the .expected.json files (Claude session ids differ per fixture, so dedup adds up)
+  const exp = (f: string) => JSON.parse(readFileSync(f.replace(/\.jsonl$/, ".expected.json"), "utf8"));
+  const cN = claudeFx.reduce((s, f) => s + exp(f).naive.output, 0), cD = claudeFx.reduce((s, f) => s + exp(f).dedup.output, 0);
+  const xN = codexFx.reduce((s, f) => s + exp(f).token_count_naive.output, 0), xD = codexFx.reduce((s, f) => s + exp(f).token_count_dedup.output, 0);
+  const d = cli2("doctor");
+  const verdict = `overstate Claude Code output by ${(cN / cD).toFixed(2)}x and Codex output by ${(xN / xD).toFixed(2)}x`;
+  check("doctor (temp home)", d.status === 0 && d.stdout.includes(verdict) && d.stdout.includes(`files scanned: ${claudeFx.length}`)
+    && !d.stdout.includes(proj), `exit ${d.status}; want "${verdict}"\n${d.stdout}${d.stderr}`);
+
+  const tot = cli2("claude");
+  const tj = tot.status === 0 ? JSON.parse(tot.stdout) : {};
+  check("claude totals over auto-detected logs", tj.dedup?.output === cD && tj.naive?.output === cN, `got ${tot.stdout}${tot.stderr}`);
+
+  const r = cli2("repro", "--agent", "codex", "--out", "rp");
+  const rep = r.status === 0 ? readFileSync(join(home, "rp", "repro.jsonl"), "utf8") : "";
+  const rexp = r.status === 0 ? JSON.parse(readFileSync(join(home, "rp", "expected.json"), "utf8")) : {};
+  const rgot = rep ? report("codex", rep) as Record<string, any> : {};
+  const rerr: string[] = [];
+  validate(rexp, schema, "expected", rerr);
+  check("repro (codex, anonymized, expected matches parser)", r.status === 0 && !sensitive(rep).length && !rerr.length
+    && JSON.stringify(rgot.token_count_dedup) === JSON.stringify(rexp.token_count_dedup)
+    && Buffer.byteLength(rep) <= 50 * 1024 + 2048 && existsSync(join(home, "rp", "issue.md")), `exit ${r.status} ${r.stderr} ${rerr}`);
+
+  // planted secrets: found, masked, then redacted in place by --fix --yes (file aged past the 10-minute guard)
+  const fake = "sk-ant-api03-" + "Zq7".repeat(12);
+  const sf = join(proj, "secret.jsonl");
+  writeFileSync(sf, [JSON.stringify({ type: "user", message: { content: `key ${fake}` } }),
+    JSON.stringify({ type: "user", message: { content: "abandon ".repeat(11) + "about" } }),
+    JSON.stringify({ type: "user", message: { content: "AKIAIOSFODNN7EXAMPLE" } })].join("\n") + "\n");
+  const a1 = cli2("audit");
+  check("audit finds planted secrets, masked", a1.status === 1 && /findings: 2 \(anthropic_key 1, bip39_seed_phrase 1\)/.test(a1.stdout)
+    && !a1.stdout.includes(fake) && a1.stdout.includes("secret.jsonl:1"), `exit ${a1.status}\n${a1.stdout}`);
+  const a2 = cli2("audit", "--fix");
+  check("audit --fix without --yes writes nothing", readFileSync(sf, "utf8").includes(fake) && !existsSync(sf + ".agentlogs.bak"), a2.stdout);
+  const old = new Date(Date.now() - 3600_000);
+  utimesSync(sf, old, old);
+  cli2("audit", "--fix", "--yes");
+  const a3 = cli2("audit");
+  const fixedText = readFileSync(sf, "utf8");
+  check("audit --fix --yes redacts, keeps JSON valid and a backup", a3.status === 0 && !fixedText.includes(fake)
+    && fixedText.trim().split("\n").every((l) => { try { JSON.parse(l); return true; } catch { return false; } })
+    && readFileSync(sf + ".agentlogs.bak", "utf8").includes(fake), `exit ${a3.status}\n${a3.stdout}`);
+} finally {
+  rmSync(home, { recursive: true, force: true });
+}
+
+// The published package has no network code: no http/https/net/dns/tls imports and no fetch in dist/.
+const dist = join(here, "..", "dist");
+const netHits = existsSync(dist) ? readdirSync(dist).filter((f) => f.endsWith(".js")).filter((f) =>
+  /from\s+["'](?:node:)?(?:https?|http2|net|dns|tls|dgram|undici)["']|require\(["'](?:node:)?(?:https?|http2|net|dns|tls|dgram)["']\)|\bfetch\s*\(|WebSocket|XMLHttpRequest/
+    .test(readFileSync(join(dist, f), "utf8"))) : ["dist/ missing: run npm run build"];
+check("dist has no network code", netHits.length === 0, netHits.join(", "));
 
 const failed = results.filter((r) => !r.ok).length;
 writeFileSync(join(here, "..", "e2e_result.json"),

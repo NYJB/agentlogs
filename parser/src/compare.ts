@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-type Totals = Record<string, number | null | undefined>;
+export type Totals = Record<string, number | null | undefined>;
 const F = ["input", "output", "cache_write", "cache_read", "reasoning"] as const;
 const pkg = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -31,7 +31,7 @@ function runJson(cmd: string, env: NodeJS.ProcessEnv): any {
   return JSON.parse(out.slice(out.indexOf("{")));  // ccusage/tokscale may print a notice first
 }
 
-function place(agent: string, fixture: string, home: string): void {
+export function place(agent: string, fixture: string, home: string): void {
   let dst: string;
   if (agent === "claude") {
     const lines = readFileSync(fixture, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
@@ -45,20 +45,20 @@ function place(agent: string, fixture: string, home: string): void {
   copyFileSync(fixture, dst);
 }
 
-const ccusage = (cmd: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
+export const ccusage = (cmd: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
   const t = runJson(`${cmd} ${agent} daily --json --offline`, env).totals;
   return { input: t.inputTokens, output: t.outputTokens, cache_write: t.cacheCreationTokens,
     cache_read: t.cacheReadTokens, reasoning: t.reasoningOutputTokens };
 };
 
-const tokscale = (cmd: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
+export const tokscale = (cmd: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
   const d = runJson(`${cmd} models --json --offline --client ${agent}`, env);
   const reasoning = d.entries.reduce((s: number, e: any) => s + (e.reasoning ?? 0), 0);
   return { input: d.totalInput, output: d.totalOutput + (agent === "codex" ? reasoning : 0),  // excludes reasoning
     cache_write: d.totalCacheWrite, cache_read: d.totalCacheRead, reasoning };
 };
 
-const splitrail = (bin: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
+export const splitrail = (bin: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
   const name = agent === "claude" ? "Claude Code" : "Codex CLI";
   const d = runJson(`"${bin}" stats`, env);
   const t: Record<string, number> = { input: 0, output: 0, cache_write: 0, cache_read: 0, reasoning: 0 };
@@ -72,7 +72,7 @@ const splitrail = (bin: string) => (agent: string, env: NodeJS.ProcessEnv): Tota
   return t;
 };
 
-function version(cmd: string): string {
+export function version(cmd: string): string {
   try {
     return run(`${cmd} --version`, process.env, tmpdir()).trim().split(/\r?\n/).pop() || "?";
   } catch (e) {
@@ -80,11 +80,54 @@ function version(cmd: string): string {
   }
 }
 
-function expectedInToolTerms(agent: string, exp: any): Totals {
+export function expectedInToolTerms(agent: string, exp: any): Totals {
   if (agent === "claude") return { ...exp.dedup };
   const e = { ...exp.token_count_dedup };
   e.input -= e.cache_read;  // uncached input
   return e;
+}
+
+// Environment that points every tracker at a throwaway home holding only the logs placed there.
+export function homeEnv(home: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home,
+    CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") };
+  // keep npx's cache where it was (on Linux/macOS it lives under HOME)
+  if (process.platform !== "win32" && !env.npm_config_cache) env.npm_config_cache = join(homedir(), ".npm");
+  return env;
+}
+
+// "match", or "diff <field> +n, ..." (tool minus expected).
+export function delta(got: Totals, e: Totals): string {
+  const diff = F.filter((k) => got[k] != null && got[k] !== e[k]);
+  // A tool that does not report reasoning (null/0 while expected > 0) is not a diff.
+  const real = diff.filter((k) => !(k === "reasoning" && !got[k]));
+  return real.length ? "diff " + real.map((k) => `${k} ${got[k]! - e[k]! > 0 ? "+" : ""}${got[k]! - e[k]!}`).join(", ")
+    : "match";
+}
+
+// Is a command on PATH? (no process spawned)
+export function onPath(name: string): string | null {
+  const exts = process.platform === "win32" ? [".cmd", ".exe", ".bat", ""] : [""];
+  for (const d of (process.env.PATH ?? "").split(process.platform === "win32" ? ";" : ":"))
+    for (const x of exts) if (d && existsSync(join(d, name + x))) return join(d, name + x);
+  return null;
+}
+
+export type Tracker = { fn: (a: string, env: NodeJS.ProcessEnv) => Totals; ver: string };
+
+// Trackers given by --ccusage/--tokscale/--splitrail, else found on PATH. Nothing is downloaded.
+export function installedTrackers(args: string[], only?: string): Record<string, Tracker> {
+  const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
+  const out: Record<string, Tracker> = {};
+  const mk: Record<string, (c: string) => Tracker["fn"]> = { ccusage, tokscale };
+  for (const t of ["ccusage", "tokscale", "splitrail"]) {
+    if (only && t !== only) continue;
+    const given = opt("--" + t), found = given ? null : onPath(t);
+    if (t === "splitrail") { const bin = given ?? found; if (bin) out[t] = { fn: splitrail(bin), ver: version(`"${bin}"`) }; continue; }
+    const cmd = given ?? (found ? `"${found}"` : null);
+    if (cmd) out[t] = { fn: mk[t](cmd), ver: version(cmd) };
+  }
+  return out;
 }
 
 export function compare(args: string[]): number {
@@ -109,21 +152,13 @@ export function compare(args: string[]): number {
         const stem = f.replace(/\.expected\.json$/, "");
         const home = join(tmp, stem, "home");
         place(agent, join(dir, `${stem}.jsonl`), home);
-        const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home,
-          CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") };
-        // keep npx's cache where it was (on Linux/macOS it lives under HOME)
-        if (process.platform !== "win32" && !env.npm_config_cache) env.npm_config_cache = join(homedir(), ".npm");
+        const env = homeEnv(home);
         const e = expectedInToolTerms(agent, exp);
         for (const [tool, { fn }] of Object.entries(tools)) {
           score[tool].n++;
           let result: string;
           try {
-            const got = fn(agent, env);
-            const diff = F.filter((k) => got[k] != null && got[k] !== e[k]);
-            // A tool that does not report reasoning (null/0 while expected > 0) is not a diff.
-            const real = diff.filter((k) => !(k === "reasoning" && !got[k]));
-            result = real.length ? "diff " + real.map((k) => `${k} ${got[k]! - e[k]! > 0 ? "+" : ""}${got[k]! - e[k]!}`).join(", ")
-              : "match";
+            result = delta(fn(agent, env), e);
           } catch (x) {
             result = `error: ${(x as Error).message}`;
           }
