@@ -24,7 +24,7 @@ def main(argv):
     check = "--check" in argv
     src_file = Path(argv[argv.index("--sources") + 1]) if "--sources" in argv else ROOT / "tools" / "fixture_sources.local.json"
     entries = json.loads(src_file.read_text(encoding="utf-8"))["fixtures"]
-    tmp = Path(tempfile.mkdtemp(prefix="agentlogs_fx_"))
+    tmp = Path(tempfile.mkdtemp(prefix="usagebench_fx_"))
     bad = 0
     try:
         for e in entries:

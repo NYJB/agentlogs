@@ -6,7 +6,7 @@ Node does not strip TypeScript types for files inside `node_modules`, so `bin: s
 the package is installed. Add a small build (for example `tsc` as a dev dependency) that emits `dist/*.js`,
 and point `main` and `bin` at it.
 
-Acceptance: `npm pack`, install the tarball in an empty folder, and `npx agentlogs claude <fixture>` prints
+Acceptance: `npm pack`, install the tarball in an empty folder, and `npx usagebench claude <fixture>` prints
 the same totals as `node src/cli.ts`. `npm test` still passes. No runtime dependencies.
 
 ## 2. Settle whether Codex `input_tokens` includes cached tokens

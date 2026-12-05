@@ -106,7 +106,7 @@ def main(argv):
                 "tokscale": version([NPX, "-y", "tokscale@latest", "--version"])}
     if sr:
         tools["splitrail"] = splitrail(sr); versions["splitrail"] = version([sr, "--version"])
-    tmp = Path(tempfile.mkdtemp(prefix="agentlogs_cmp_"))
+    tmp = Path(tempfile.mkdtemp(prefix="usagebench_cmp_"))
     rows, raw = [], {}
     try:
         for exp_path in sorted(ROOT.glob("fixtures/*/*.expected.json")):

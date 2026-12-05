@@ -1,4 +1,4 @@
-# agentlogs normalized event schema — draft v0
+# usagebench normalized event schema — draft v0
 
 Status: draft, based on structure measurements of real local logs (2026-12-06; see `실측_로그구조_20261206.md`).
 Scope: one JSONL line = one billable model response (usage event). Content (prompts, outputs, paths, commands) is never copied into the normalized stream.
@@ -7,7 +7,7 @@ Scope: one JSONL line = one billable model response (usage event). Content (prom
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `schema` | str | yes | `"agentlogs/0"` |
+| `schema` | str | yes | `"usagebench/0"` |
 | `agent` | enum | yes | `claude_code`, `codex`, `gemini_antigravity` (extensible) |
 | `agent_version` | str \| null | yes | CLI version as written by the agent; null if the log has none |
 | `session_id` | str | yes | Agent-native session/thread id |

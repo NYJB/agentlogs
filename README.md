@@ -1,12 +1,37 @@
-# agentlogs
+# usagebench
 
-Anonymized AI coding agent session logs (Claude Code, Codex, antigravity-cli) with expected token totals, for testing usage trackers.
+Stop guessing when AI coding agents break your token parser.
 
-Agent logs repeat usage numbers (Claude Code copies one response's `usage` onto every content block; Codex re-emits
-`token_count` events and copies usage into `compacted` records), so a tracker that sums every line overcounts.
-These fixtures pin the right totals, and a small reference parser shows the dedup rules.
+usagebench is a test oracle for usage trackers that read Claude Code, Codex and antigravity-cli session logs:
+anonymized real logs with pinned expected totals, a reference parser, and a record of every log-format change
+that matters for token counting. The CLI has no network code and only reads your logs (the one exception,
+`audit --fix --yes`, rewrites a file you choose to redact and keeps a backup).
+
+What it gives you:
+
+- **Conformance fixtures** with expected totals, cross-checked by the TypeScript parser, the Python fixture tool and an
+  independent third computation ([tools/verify_independent.py](tools/verify_independent.py)).
+- **`usagebench doctor`**: how much a tracker that sums every usage line would overcount on your own logs.
+- **`usagebench compare` / `diff`**: run ccusage, tokscale or splitrail against the fixtures, or against a temp copy
+  of your own recent logs, and see the per-field delta.
+- **`usagebench repro`**: turn a session where a tracker is off into a small anonymized repro + expected totals +
+  issue text.
+- **`usagebench audit`**: find plaintext API keys, private keys, DB passwords and seed phrases in your agent logs.
+- **[FORMAT_CHANGES.md](FORMAT_CHANGES.md)**: the log-format radar, per agent version.
+- **A Node-free fixtures tarball** on every release, for trackers written in Rust, Go or anything else.
 
 Status: pre-release (0.x), schema draft.
+
+## Try it in 5 seconds
+
+```sh
+npx usagebench doctor
+```
+
+Log directories are found automatically on Windows, macOS and Linux (`~/.claude/projects`,
+`~/.config/claude/projects`, `~/.codex/sessions`); `CLAUDE_CONFIG_DIR` and `CODEX_HOME` override them.
+Output is counts and ratios only. On one maintainer machine (11,454 Claude Code session files, 77 Codex sessions)
+it reported that summing every usage line would overstate Claude Code output tokens 4.19x and Codex output 1.09x.
 
 ## Tool compatibility
 
@@ -14,22 +39,76 @@ Status: pre-release (0.x), schema draft.
 |---|---|---|---|
 | ccusage | 20.1.2 | 8/8 | |
 | tokscale | 4.24.0 | 8/8 | |
-| splitrail | 3.13.1 | 6/8 | edge case found (re-emitted Codex `token_count` events), fix proposed in [Piebald-AI/splitrail#314](https://github.com/Piebald-AI/splitrail/pull/314) |
+| splitrail | 3.13.1 | | edge case found in 3.13.1; fix proposed in [Piebald-AI/splitrail#314](https://github.com/Piebald-AI/splitrail/pull/314) (in review) |
 
-8 Claude and Codex fixtures, 2 of them synthetic; agy is not compared because none of the three tools reads its
+8 Claude Code and Codex fixtures, 2 of them synthetic; agy is not compared because none of these tools reads its
 log format. Full numbers: [reports/tool-comparison.md](reports/tool-comparison.md).
+
+### Badge for trackers
+
+A tracker that passes every fixture can show it:
+
+```md
+[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](https://github.com/NYJB/usagebench/blob/master/reports/tool-comparison.md)
+```
+
+[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](reports/tool-comparison.md)
 
 ## Quick start
 
 ```sh
-npm i @ginipigi/agentlogs
-npx @ginipigi/agentlogs <claude|codex|agy> <file.jsonl>   # prints naive and deduplicated totals
-python tools/compare_tools.py                             # from a clone: rerun the tool comparison
+npx usagebench --help
+npx usagebench doctor                 # naive vs deduplicated totals on your logs
+npx usagebench audit                  # plaintext secrets in your logs, masked (exit 1 if any)
+npx usagebench audit --fix            # dry run; add --yes to redact (backup: <file>.usagebench.bak)
+npx usagebench repro --latest --agent claude   # repro.jsonl + expected.json + issue.md
+npx usagebench compare                # ccusage and tokscale vs the bundled fixtures (scorecard)
+npx usagebench diff --ccusage "npx -y ccusage@latest"   # a tracker vs usagebench on your last 7 days
+npx usagebench codex path/to/rollout-....jsonl         # totals for one file
 ```
 
-Next release (0.2.0, not on npm yet): `agentlogs compare [--ccusage <cmd>] [--tokscale <cmd>] [--splitrail <bin>]`
-runs the same comparison over the bundled fixtures, prints a scorecard per tool and exits 1 on any mismatch.
-From a clone today: `node parser/src/cli.ts compare`.
+Every command above was run from the packed tarball in an empty folder before release
+(`compare` and `diff` fetch the trackers through npx; usagebench itself does not go online).
+`audit --fix` skips files modified in the last 10 minutes (a session may still be writing them) and re-scans each
+file after redacting; JSON lines stay valid.
+
+## Use the fixtures in your tracker's CI (no Node needed)
+
+Each release (from 0.2.0) has `fixtures.tar.gz`: `fixtures/` plus `manifest.json` (path, agent, version, sha256 and
+expected totals for every fixture).
+
+```sh
+curl -sL https://github.com/NYJB/usagebench/releases/latest/download/fixtures.tar.gz | tar xz
+```
+
+GitHub Actions:
+
+```yaml
+  usagebench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sL https://github.com/NYJB/usagebench/releases/latest/download/fixtures.tar.gz | tar xz -C /tmp
+      - run: |   # place each fixture where your tool looks, run it, compare with manifest.json
+          jq -c '.fixtures[] | select(.agent != "agy")' /tmp/manifest.json | while read -r f; do
+            echo "$f" | jq -r '.path, .expected'   # replace with: run your tracker on /tmp/<path>, compare
+          done
+```
+
+## Watch for log-format changes
+
+[FORMAT_CHANGES.md](FORMAT_CHANGES.md) lists what changed per agent version. Watch this repo
+(Watch → Custom → Releases) to get notified when a new entry or fixture lands.
+
+## Contributing a fixture
+
+```sh
+npx usagebench repro --session <id> --agent claude --out my-repro   # anonymized; exit 3 if a secret would survive
+python tools/make_fixture.py claude <session.jsonl> fixtures/claude/<version>_<feature>.jsonl   # from a clone
+```
+
+Details in [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests that add fixtures run the schema check, the leak scan
+and the TS vs Python expected-total cross-check; a failure gets one comment saying which file and check failed.
 
 ## The problem
 
@@ -51,7 +130,7 @@ Details and the measurements behind each rule are in [docs/schema_draft.md](docs
 
 ## What this repo provides
 
-- `docs/schema_draft.md`: a draft normalized event schema (`agentlogs/0`), one record per billable model
+- `docs/schema_draft.md`: a draft normalized event schema (`usagebench/0`), one record per billable model
   response, with a field mapping for each agent and the dedup rules.
 - `fixtures/`: small anonymized real logs, each with an `.expected.json` holding naive and deduplicated totals
   (format: [docs/expected.schema.json](docs/expected.schema.json)).
@@ -112,12 +191,12 @@ your tool, and compare with `dedup` (Claude) or `token_count_dedup` (Codex, if y
 
 ## Usage
 
-From npm (the package is `@ginipigi/agentlogs`, the command is `agentlogs`):
+From npm (the package is `usagebench`, the command is `usagebench`):
 
 ```sh
-npx @ginipigi/agentlogs claude path/to/session.jsonl
-npx @ginipigi/agentlogs codex path/to/rollout-....jsonl
-npm install @ginipigi/agentlogs   # then: import { parse, usage } from "@ginipigi/agentlogs"
+npx usagebench claude path/to/session.jsonl
+npx usagebench codex path/to/rollout-....jsonl
+npm install usagebench   # then: import { parse, usage } from "usagebench"
 ```
 
 From a clone, Node 23.6 or newer runs the TypeScript source directly (built-in type stripping):

@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "https://github.com/NYJB/agentlogs/blob/master/docs/expected.schema.json",
- "title": "agentlogs fixture expected totals (<fixture>.expected.json)",
+ "$id": "https://github.com/NYJB/usagebench/blob/master/docs/expected.schema.json",
+ "title": "usagebench fixture expected totals (<fixture>.expected.json)",
  "type": "object",
  "required": ["agent", "rule", "usage_lines", "unique_messages", "naive", "dedup"],
  "additionalProperties": false,

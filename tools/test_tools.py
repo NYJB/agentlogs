@@ -44,7 +44,7 @@ def claude_log(**over):
 
 
 def run_make(text):
-    d = Path(tempfile.mkdtemp(prefix="agentlogs_test_"))
+    d = Path(tempfile.mkdtemp(prefix="usagebench_test_"))
     src, dst = d / "in.jsonl", d / "out.jsonl"
     src.write_text(text, encoding="utf-8")
     r = subprocess.run([sys.executable, str(HERE / "make_fixture.py"), "claude", str(src), str(dst)],
@@ -60,7 +60,7 @@ class LeakScanner(unittest.TestCase):
                 self.assertIn(name, check_leaks.sensitive(json.dumps({"v": s})))  # also inside JSON text
 
     def test_scan_fails_on_planted_secret(self):
-        d = Path(tempfile.mkdtemp(prefix="agentlogs_test_"))
+        d = Path(tempfile.mkdtemp(prefix="usagebench_test_"))
         (d / "x.jsonl").write_text(json.dumps({"k": SAMPLES["github_token"]}) + "\n", encoding="utf-8")
         r = subprocess.run([sys.executable, str(HERE / "check_leaks.py"), str(d)], capture_output=True, text=True,
                            encoding="utf-8", timeout=60, creationflags=NO_WINDOW)
