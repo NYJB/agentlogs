@@ -8,10 +8,16 @@ Kept: keys, value types, record order, all numbers, bools/null, type enums, mode
 version strings. Ids become consistent fake ids (same original -> same fake). ISO timestamps
 are shifted so the first one is 2026-01-01T00:00:00Z. Every other string -> "<redacted>".
 Allowlist: a string is kept only if its key is listed below AND the value looks like an enum.
+
+Refuses (exit 3, writes nothing) if an id field, a kept key or a kept value holds a secret, a path or an
+e-mail address (patterns: check_leaks.SENSITIVE), or if any of them survive into the output. Such a log
+is not one the anonymizer understands, so it is safer to stop than to guess.
 """
 import json, re, sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+from check_leaks import sensitive
 
 ENUM_KEYS = {"type", "subtype", "role", "stop_reason", "model", "requestedModel", "advisorModel",
              "version", "cli_version", "source", "originator", "model_provider", "service_tier",
@@ -28,13 +34,25 @@ BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 RED = "<redacted>"
 
 
+class Refused(Exception):
+    """A secret, path or e-mail sits in a field that is kept or turned into a fake id."""
+
+
+def guard(field, s):
+    hits = sensitive(s)
+    if hits:  # report the field and the check name, never the value
+        raise Refused(f"{field}: {','.join(hits)}")
+    return s
+
+
 class Anon:
     def __init__(self):
         self.ids = {}
         self.shift = None
 
-    def fake_id(self, s):
+    def fake_id(self, s, field="id"):
         if s not in self.ids:
+            guard(field, s)
             m = PREFIX_ID.match(s)
             self.ids[s] = f"{m.group(1) if m else 'id_'}fake{len(self.ids) + 1:06d}"
         return self.ids[s]
@@ -52,11 +70,11 @@ class Anon:
             out, n = {}, 0
             for k, x in v.items():
                 if UUID.match(k) or PREFIX_ID.match(k):  # dicts keyed by id (e.g. tool_use id)
-                    nk = self.fake_id(k)
-                elif not KEY_OK.match(k):  # keys can be paths/model names/user text
+                    nk = self.fake_id(k, "<id key>")
+                elif not KEY_OK.match(k) or k.startswith("mcp__"):  # keys can be paths/user text/MCP server names
                     n += 1; nk = f"<k{n}>"
                 else:
-                    nk = k
+                    nk = guard("<key>", k)
                 out[nk] = self.val(x, k)
             return out
         if isinstance(v, list):
@@ -70,9 +88,9 @@ class Anon:
             try: return self.time(v)
             except ValueError: return RED
         if ID_KEY.search(key) or UUID.match(v) or PREFIX_ID.match(v):
-            return self.fake_id(v)
+            return self.fake_id(v, key)
         if key in ENUM_KEYS and ENUM_OK.match(v):
-            return v
+            return guard(key, v)
         return RED
 
 
@@ -84,6 +102,7 @@ def make(agent, src, dst, max_lines=200):
             line = line.strip()
             if not line: continue
             out.append(json.dumps(a.val(json.loads(line)), ensure_ascii=False))
+    guard("<output>", "\n".join(out))  # belt and braces: nothing sensitive may reach the file
     Path(dst).parent.mkdir(parents=True, exist_ok=True)
     Path(dst).write_text("\n".join(out) + "\n", encoding="utf-8")
     return len(out)
@@ -100,8 +119,10 @@ def _add(acc, u):
 def expected(agent, path):
     recs = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     naive = dict.fromkeys(FIELDS, 0); dedup = dict.fromkeys(FIELDS, 0); res = {"agent": agent}
+    if Path(path).name.startswith("synthetic_"):
+        res["synthetic"] = True  # hand-written: the case was not found in real logs
     if agent == "claude":
-        last = {}; n = 0
+        last = {}; n = 0; side = set()
         for o in recs:
             m = o.get("message") if o.get("type") == "assistant" else None
             u = m.get("usage") if isinstance(m, dict) else None
@@ -109,10 +130,11 @@ def expected(agent, path):
             t = {"input": u.get("input_tokens"), "output": u.get("output_tokens"),
                  "cache_write": u.get("cache_creation_input_tokens"), "cache_read": u.get("cache_read_input_tokens"),
                  "reasoning": (u.get("output_tokens_details") or {}).get("thinking_tokens")}
-            _add(naive, t); n += 1
+            _add(naive, t); n += 1; side.add(o.get("isSidechain") is True)
             last[(o.get("sessionId"), m.get("id"))] = t  # rule 1: last line per message.id
         for t in last.values(): _add(dedup, t)
-        res.update(usage_lines=n, unique_messages=len(last), rule="claude_last_per_message_id")
+        res.update(usage_lines=n, unique_messages=len(last), rule="claude_last_per_message_id",
+                   is_sidechain=side == {True})
     elif agent == "agy":
         # antigravity-cli transcript: flat step records. PLANNER_RESPONSE carries per-call tokens
         # (measured: not cumulative, no repeated lines). CHECKPOINT records also carry token fields
@@ -133,6 +155,10 @@ def expected(agent, path):
                     "cache_write": u.get("cache_write_input_tokens"), "cache_read": u.get("cached_input_tokens"),
                     "reasoning": u.get("reasoning_output_tokens")}
         seen = {}; n = 0; ncomp = 0
+        # Forked sessions repeat the parent's session_meta after their own: only the first one describes this file.
+        meta = next((o["payload"] for o in recs if o.get("type") == "session_meta"), {})
+        res.update(is_sidechain=isinstance(meta.get("source"), dict) and "subagent" in meta["source"],
+                   parent_session=bool(meta.get("parent_thread_id") or meta.get("forked_from_id")))
         tc_naive = dict.fromkeys(FIELDS, 0); tc_dedup = dict.fromkeys(FIELDS, 0); prev = None; ntc = 0
         for o in recs:
             p = o.get("payload") if isinstance(o.get("payload"), dict) else {}
@@ -170,4 +196,7 @@ if __name__ == "__main__":
             i = args.index("--max-lines"); ml = int(args[i + 1]); del args[i:i + 2]
         agent, src, dst = args
         if agent not in ("claude", "codex", "agy"): sys.exit("agent must be claude, codex or agy")
-        print("lines", make(agent, src, dst, ml))
+        try:
+            print("lines", make(agent, src, dst, ml))
+        except Refused as e:
+            print(f"REFUSED {e}", file=sys.stderr); sys.exit(3)

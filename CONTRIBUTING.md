@@ -29,7 +29,11 @@ fixtures made with `tools/make_fixture.py` go into the repo, and only after `too
    ```
 
    If it finds something, fix `make_fixture.py` so the value is redacted, rebuild, and check again. Do not
-   hand-edit fixtures.
+   hand-edit fixtures. If `make_fixture.py` prints `REFUSED`, an id or kept field holds a key, path or
+   e-mail address; do not work around it, open an issue with the field name it printed.
+
+   A case you cannot find in a real log may be added as a hand-written `synthetic_<feature>.jsonl` (fake ids,
+   `<redacted>` strings, no real content), with its `.expected.json` made by `make_fixture.py --expected`.
 
 3. Pin the source so the fixture can be rebuilt: add an entry to your own
    `tools/fixture_sources.local.json` (format in `tools/fixture_sources.example.json`), then run
@@ -39,6 +43,7 @@ fixtures made with `tools/make_fixture.py` go into the repo, and only after `too
 
    ```sh
    cd parser && npm test
+   python tools/test_tools.py
    ```
 
    If the new fixture fails, either the parser misses a case (fix the parser) or the expected rule in
