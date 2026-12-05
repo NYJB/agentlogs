@@ -9,3 +9,5 @@ rollout-*.jsonl
 transcript.jsonl
 transcript_full.jsonl
 *.log
+dist/
+*.tgz
