@@ -1,0 +1,11 @@
+node_modules/
+*.local.json
+parser/e2e_result.json
+__pycache__/
+# raw session logs must never be committed
+raw/
+*.raw.jsonl
+rollout-*.jsonl
+transcript.jsonl
+transcript_full.jsonl
+*.log

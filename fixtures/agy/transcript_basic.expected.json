@@ -1,0 +1,21 @@
+{
+ "agent": "agy",
+ "usage_lines": 13,
+ "unique_messages": 13,
+ "other_token_records": 0,
+ "rule": "agy_planner_response",
+ "naive": {
+  "input": 102068,
+  "output": 21615,
+  "cache_write": 0,
+  "cache_read": 888076,
+  "reasoning": 0
+ },
+ "dedup": {
+  "input": 102068,
+  "output": 21615,
+  "cache_write": 0,
+  "cache_read": 888076,
+  "reasoning": 0
+ }
+}

@@ -1,0 +1,36 @@
+{
+ "agent": "codex",
+ "usage_lines": 29,
+ "unique_messages": 29,
+ "compacted_copies": 0,
+ "rule": "codex_record_by_response_id",
+ "token_count_events": 29,
+ "token_count_naive": {
+  "input": 1675920,
+  "output": 8556,
+  "cache_write": 0,
+  "cache_read": 1567872,
+  "reasoning": 701
+ },
+ "token_count_dedup": {
+  "input": 1675920,
+  "output": 8556,
+  "cache_write": 0,
+  "cache_read": 1567872,
+  "reasoning": 701
+ },
+ "naive": {
+  "input": 1675920,
+  "output": 8556,
+  "cache_write": 0,
+  "cache_read": 1567872,
+  "reasoning": 701
+ },
+ "dedup": {
+  "input": 1675920,
+  "output": 8556,
+  "cache_write": 0,
+  "cache_read": 1567872,
+  "reasoning": 701
+ }
+}

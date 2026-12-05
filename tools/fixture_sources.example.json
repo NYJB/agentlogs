@@ -1,0 +1,9 @@
+{
+ "fixtures": [
+  {"agent": "claude", "source": "~/.claude/projects/example-project/example-session-1.jsonl", "out": "claude/2.1.334_main.jsonl", "max_lines": 200},
+  {"agent": "claude", "source": "~/.claude/projects/example-project/example-session-2/subagents/agent-example.jsonl", "out": "claude/2.1.335_sidechain.jsonl", "max_lines": 200},
+  {"agent": "codex", "source": "~/.codex/sessions/2026/01/01/rollout-example-compacted.jsonl", "out": "codex/0.160.0_compacted.jsonl", "max_lines": 200},
+  {"agent": "codex", "source": "~/.codex/sessions/2026/01/02/rollout-example-basic.jsonl", "out": "codex/0.173.0-alpha.4.1_basic.jsonl", "max_lines": 200},
+  {"agent": "agy", "source": "~/.gemini/antigravity-cli/brain/example-conversation/.system_generated/logs/transcript.jsonl", "out": "agy/transcript_basic.jsonl", "max_lines": 200}
+ ]
+}
