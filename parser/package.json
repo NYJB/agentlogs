@@ -1,6 +1,6 @@
 {
   "name": "@ginipigi/agentlogs",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "license": "MIT",
   "description": "Reference parser for Claude Code, Codex and antigravity-cli usage logs, with dedup rules",
   "repository": {
