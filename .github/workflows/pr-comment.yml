@@ -1,0 +1,39 @@
+name: fixture gate comment
+# Posts one comment on a pull request whose `ci` run failed, saying which file/check failed.
+# Runs from the base repo on workflow_run: it never checks out or runs PR code, it only reads the
+# summary artifact the PR's ci run uploaded (text, shown in a code block).
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+permissions:
+  actions: read
+  pull-requests: write
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fixture-gate
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: gate
+        continue-on-error: true
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            if (!fs.existsSync("gate/pr_number") || !fs.existsSync("gate/summary.md")) return;
+            const pr = Number(fs.readFileSync("gate/pr_number", "utf8").trim());
+            if (!Number.isInteger(pr) || pr <= 0) return;
+            const summary = fs.readFileSync("gate/summary.md", "utf8").slice(0, 6000).replaceAll("```", "'''");
+            const marker = "<!-- usagebench-fixture-gate -->";
+            const body = `${marker}\nThe fixture checks failed:\n\n\`\`\`\n${summary}\n\`\`\`\n` +
+              `See CONTRIBUTING.md (make_fixture.py, check_leaks.py) and the [ci run](${context.payload.workflow_run.html_url}).`;
+            const { owner, repo } = context.repo;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr });
+            const old = comments.find((c) => c.body?.startsWith(marker));
+            if (old) await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number: pr, body });

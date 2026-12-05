@@ -18,18 +18,39 @@ jobs:
       - name: Build parser
         working-directory: parser
         run: npm ci && npm run build
+      # Fixture gate: every check runs; failures are collected in gate/summary.md (which file, which check).
       - name: Fixture E2E (parser vs .expected.json, schema check)
         working-directory: parser
-        run: npm test
-      - name: Leak scan (fails on any hit)
-        run: python tools/check_leaks.py fixtures
+        run: |
+          mkdir -p ../gate
+          npm test | tee ../gate/e2e.log || { echo "- **E2E / schema**:" >> ../gate/summary.md; grep -A3 '^FAIL' ../gate/e2e.log | sed 's/^/    /' >> ../gate/summary.md; true; }
+      - name: Secret and leak scan (fails on any hit)
+        run: |
+          python tools/check_leaks.py fixtures | tee gate/leaks.log || { echo "- **Leak scan** (counts only):" >> gate/summary.md; grep -v ': ok$' gate/leaks.log | sed 's/^/    /' >> gate/summary.md; true; }
       - name: Scanner and anonymizer fault injection
-        run: python tools/test_tools.py
-      - name: Independent cross-check (expected vs parser vs third computation)
-        run: python tools/verify_independent.py
+        run: |
+          python tools/test_tools.py > gate/tools.log 2>&1 || { echo "- **tools/test_tools.py** failed" >> gate/summary.md; tail -5 gate/tools.log | sed 's/^/    /' >> gate/summary.md; true; }
+      - name: TS vs Python expected totals (independent cross-check)
+        run: |
+          python tools/verify_independent.py > gate/verify.log 2>&1 || { echo "- **TS vs Python cross-check**:" >> gate/summary.md; grep -iE 'fail|mismatch|diff' gate/verify.log | head -20 | sed 's/^/    /' >> gate/summary.md; true; }
       - name: Built CLI matches source
         run: |
           for f in fixtures/*/*.jsonl; do
             a=$(basename "$(dirname "$f")")
-            diff <(node parser/dist/cli.js "$a" "$f") <(node parser/src/cli.ts "$a" "$f")
+            diff <(node parser/dist/cli.js "$a" "$f") <(node parser/src/cli.ts "$a" "$f") || echo "- **Built CLI differs from source** on \`$f\`" >> gate/summary.md
           done
+      - name: Save PR number for the comment workflow
+        if: always() && github.event_name == 'pull_request'
+        run: echo "${{ github.event.pull_request.number }}" > gate/pr_number
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: fixture-gate
+          path: |
+            gate/summary.md
+            gate/pr_number
+          if-no-files-found: ignore
+      - name: Gate result
+        run: |
+          if [ -s gate/summary.md ]; then cat gate/summary.md; exit 1; fi
+          echo "all fixture checks passed"

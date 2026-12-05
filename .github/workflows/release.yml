@@ -1,0 +1,29 @@
+name: release
+# On a v* tag: pack fixtures/ + manifest.json into fixtures.tar.gz and attach it to the GitHub Release,
+# so trackers in any language can pull the fixtures without Node.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Leak scan
+        run: python tools/check_leaks.py fixtures
+      - name: Build manifest and tarball
+        run: |
+          python tools/make_manifest.py --out manifest.json
+          tar czf fixtures.tar.gz fixtures manifest.json
+          sha256sum fixtures.tar.gz > fixtures.tar.gz.sha256
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Fixtures tarball: fixtures/ + manifest.json"
+          gh release upload "$GITHUB_REF_NAME" fixtures.tar.gz fixtures.tar.gz.sha256 --clobber

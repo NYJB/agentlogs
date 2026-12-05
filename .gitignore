@@ -14,3 +14,5 @@ dist/
 parser/README.md
 parser/LICENSE
 parser/fixtures/
+manifest.json
+gate/
