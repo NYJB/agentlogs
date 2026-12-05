@@ -24,9 +24,14 @@ Details and the measurements behind each rule are in [docs/schema_draft.md](docs
 
 - `docs/schema_draft.md`: a draft normalized event schema (`agentlogs/0`), one record per billable model
   response, with a field mapping for each agent and the dedup rules.
-- `fixtures/`: small anonymized real logs, each with an `.expected.json` holding naive and deduplicated totals.
-- `tools/make_fixture.py`: turns a real log into an anonymized fixture and computes its expected totals.
-- `tools/check_leaks.py`: scans fixtures for user names, paths, e-mail addresses, URLs, keys, sentences and native ids.
+- `fixtures/`: small anonymized real logs, each with an `.expected.json` holding naive and deduplicated totals
+  (format: [docs/expected.schema.json](docs/expected.schema.json)).
+- `tools/make_fixture.py`: turns a real log into an anonymized fixture and computes its expected totals. It refuses
+  (exit 3, no output) when an id field or a kept value holds a key, a path or an e-mail address.
+- `tools/check_leaks.py`: scans fixtures for user names, paths, e-mail addresses, URLs, API keys (Anthropic,
+  OpenAI, GitHub, AWS, Google, Slack), private keys, sentences and native ids. CI fails on any hit.
+- `tools/compare_tools.py`: runs ccusage, tokscale and splitrail on every fixture in a throwaway home and writes
+  [reports/tool-comparison.md](reports/tool-comparison.md).
 - `tools/build_fixtures.py`: rebuilds every fixture from pinned source paths and checks they come out byte-identical.
 - `parser/`: a reference TypeScript parser with no runtime dependencies.
 
@@ -54,9 +59,39 @@ Next to each `name.jsonl` sits `name.expected.json`:
 `compacted_copies`, `token_count_events`, `token_count_naive` and `token_count_dedup`. Fixture files are
 named `<cli version>_<feature>.jsonl`; agy logs have no version, so its fixture is `transcript_basic.jsonl`.
 
+| fixture | what it pins |
+|---|---|
+| `claude/2.1.334_main` | content blocks of one response repeat the same `usage` (dedup by `message.id`) |
+| `claude/2.1.335_sidechain` | subagent file, `isSidechain: true` on every line |
+| `claude/2.1.335_stream-abort-tool-error` | a response interrupted mid-stream (`stop_reason` null, partial usage) followed by a tool error |
+| `claude/synthetic_duplicate-id-partial-usage` | synthetic: first line of a message has a partial usage snapshot, the last one the final usage |
+| `codex/0.160.0_compacted` | `compacted` copies of usage records; `token_count` events re-emitted with an unchanged total |
+| `codex/0.171.0-alpha.13.2_subagent-forked` | forked subagent: the parent's `session_meta` repeated on line 2 must not replace the file's own |
+| `codex/0.173.0-alpha.4.1_basic` | plain session with `token_usage_record` and `token_count` |
+| `codex/synthetic_total-reset` | synthetic: re-emitted event, `info: null`, and a cumulative total that goes down |
+| `agy/transcript_basic` | antigravity-cli `PLANNER_RESPONSE` steps |
+
+`synthetic_*` fixtures are hand-written because the case was not found in real logs; their `.expected.json`
+says `"synthetic": true`. Everything else is cut from a real log.
+
+## Using the fixtures in another tool's CI
+
+Each fixture is a self-contained log. Copy it where your tool looks (for example
+`$CLAUDE_CONFIG_DIR/projects/x/<sessionId>.jsonl` or `$CODEX_HOME/sessions/2026/01/01/rollout-...jsonl`), run
+your tool, and compare with `dedup` (Claude) or `token_count_dedup` (Codex, if you read `token_count` events).
+`tools/compare_tools.py` does exactly this for ccusage, tokscale and splitrail.
+
 ## Usage
 
-Requires Node 23.6 or newer (TypeScript runs through Node's built-in type stripping).
+From npm (the package is `@ginipigi/agentlogs`, the command is `agentlogs`):
+
+```sh
+npx @ginipigi/agentlogs claude path/to/session.jsonl
+npx @ginipigi/agentlogs codex path/to/rollout-....jsonl
+npm install @ginipigi/agentlogs   # then: import { parse, usage } from "@ginipigi/agentlogs"
+```
+
+From a clone, Node 23.6 or newer runs the TypeScript source directly (built-in type stripping):
 
 ```sh
 cd parser
@@ -65,6 +100,9 @@ node src/cli.ts codex path/to/rollout-....jsonl
 node src/cli.ts agy path/to/transcript.jsonl
 npm test   # runs the parser on every fixture and compares with .expected.json
 ```
+
+CI (`.github/workflows/ci.yml`) runs the build, `npm test`, `tools/check_leaks.py fixtures`,
+`tools/test_tools.py` (fault injection for the scanner and the anonymizer) and `tools/verify_independent.py`.
 
 From code:
 
@@ -83,8 +121,8 @@ usage("codex", records, { dedup: true, source: "token_count" });   // Codex fall
   splitrail all treat it that way; issue #1). Uncached input = `input - cache_read`.
 - agy: whether `input_tokens` includes `cache_read_tokens` is unknown; the session id must be passed in
   (it comes from the `brain/<id>` folder name).
-- The npm `bin` points at a `.ts` file. Node refuses to strip types inside `node_modules`, so a build step is
-  needed before publishing.
+- Fixtures cut at 200 lines can end on a `token_usage_record` whose matching `token_count` event was cut off,
+  so `dedup` and `token_count_dedup` differ slightly in `codex/0.160.0_compacted`.
 
 ## License
 

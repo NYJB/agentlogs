@@ -1,8 +1,13 @@
 {
-  "name": "agentlogs",
+  "name": "@ginipigi/agentlogs",
   "version": "0.0.0",
-  "private": true,
   "license": "MIT",
+  "description": "Reference parser for Claude Code, Codex and antigravity-cli usage logs, with dedup rules",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NYJB/agentlogs.git",
+    "directory": "parser"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -23,5 +28,8 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
