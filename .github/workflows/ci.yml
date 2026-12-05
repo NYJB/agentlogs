@@ -1,0 +1,35 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build parser
+        working-directory: parser
+        run: npm ci && npm run build
+      - name: Fixture E2E (parser vs .expected.json, schema check)
+        working-directory: parser
+        run: npm test
+      - name: Leak scan (fails on any hit)
+        run: python tools/check_leaks.py fixtures
+      - name: Scanner and anonymizer fault injection
+        run: python tools/test_tools.py
+      - name: Independent cross-check (expected vs parser vs third computation)
+        run: python tools/verify_independent.py
+      - name: Built CLI matches source
+        run: |
+          for f in fixtures/*/*.jsonl; do
+            a=$(basename "$(dirname "$f")")
+            diff <(node parser/dist/cli.js "$a" "$f") <(node parser/src/cli.ts "$a" "$f")
+          done
