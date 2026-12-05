@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, report } from "../src/index.ts";
+import { expectedFor } from "../src/anon.ts";
 import { sensitive } from "../src/secrets.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -138,7 +139,21 @@ ${v.stdout}${v.stderr}`);
   const verdict = `overstate Claude Code output by ${(cN / cD).toFixed(2)}x and Codex output by ${(xN / xD).toFixed(2)}x`;
   check("doctor (temp home)", d.status === 0 && d.stdout.includes(verdict) && d.stdout.includes(`files scanned: ${claudeFx.length}`)
     && d.stdout.includes("usage.iterations[0] non-zero: 2 (see anthropics/claude-code#95555)")
-    && !d.stdout.includes(proj), `exit ${d.status}; want "${verdict}"\n${d.stdout}${d.stderr}`);
+    && !d.stdout.includes(proj) && !/WARNING|NOTE/.test(d.stdout), `exit ${d.status}; want "${verdict}"\n${d.stdout}${d.stderr}`);
+  // transcript retention: settings.json is only read; 0 -> WARNING, unset + files 25+ days old -> NOTE with the count
+  const settings = join(home, ".claude", "settings.json"), aged = join(proj, basename(claudeFx[0]));
+  writeFileSync(settings, JSON.stringify({ cleanupPeriodDays: 0 }));
+  const d0 = cli2("doctor");
+  rmSync(settings);
+  const t0 = new Date(Date.now() - 26 * 86400_000);
+  utimesSync(aged, t0, t0);
+  const d1 = cli2("doctor");
+  writeFileSync(settings, JSON.stringify({ cleanupPeriodDays: 3650 }));
+  const d2 = cli2("doctor");
+  rmSync(settings);
+  check("doctor cleanupPeriodDays warning/note", /WARNING: settings.json sets cleanupPeriodDays to 0/.test(d0.stdout)
+    && /NOTE: cleanupPeriodDays is not set \(default 30\): 1 transcript file/.test(d1.stdout) && !/WARNING|NOTE/.test(d2.stdout),
+    `${d0.stdout}\n${d1.stdout}\n${d2.stdout}`);
 
   const tot = cli2("claude");
   const tj = tot.status === 0 ? JSON.parse(tot.stdout) : {};
@@ -166,13 +181,16 @@ ${v.stdout}${v.stderr}`);
   }
 
   // planted secrets: found, masked, then redacted in place by --fix --yes (file aged past the 10-minute guard)
-  const fake = "sk-ant-api03-" + "Zq7".repeat(12);
+  const fake = "sk-ant-api03-" + "Zq7".repeat(12), dbPw = 'Tr0ub\\4"dor9Kx';
   const sf = join(proj, "secret.jsonl");
   writeFileSync(sf, [JSON.stringify({ type: "user", message: { content: `key ${fake}` } }),
     JSON.stringify({ type: "user", message: { content: "abandon ".repeat(11) + "about" } }),
-    JSON.stringify({ type: "user", message: { content: "AKIAIOSFODNN7EXAMPLE" } })].join("\n") + "\n");
+    JSON.stringify({ type: "user", message: { content: "AKIAIOSFODNN7EXAMPLE" } }),
+    // DB password with a quote and a backslash: in the JSONL line they are the escapes \" and \\
+    JSON.stringify({ type: "user", message: { content: `postgres://app:${dbPw}@db.internal:5432/app` } })].join("\n") + "\n");
   const a1 = cli2("audit");
-  check("audit finds planted secrets, masked", a1.status === 1 && /findings: 2 \(anthropic_key 1, bip39_seed_phrase 1\)/.test(a1.stdout)
+  check("audit finds planted secrets, masked", a1.status === 1
+    && /findings: 3 \(anthropic_key 1, bip39_seed_phrase 1, db_url_password 1\)/.test(a1.stdout)
     && !a1.stdout.includes(fake) && a1.stdout.includes("secret.jsonl:1"), `exit ${a1.status}\n${a1.stdout}`);
   const a2 = cli2("audit", "--fix");
   check("audit --fix without --yes writes nothing", readFileSync(sf, "utf8").includes(fake) && !existsSync(sf + ".usagebench.bak"), a2.stdout);
@@ -183,9 +201,46 @@ ${v.stdout}${v.stderr}`);
   const fixedText = readFileSync(sf, "utf8");
   check("audit --fix --yes redacts, keeps JSON valid and a backup", a3.status === 0 && !fixedText.includes(fake)
     && fixedText.trim().split("\n").every((l) => { try { JSON.parse(l); return true; } catch { return false; } })
-    && readFileSync(sf + ".usagebench.bak", "utf8").includes(fake), `exit ${a3.status}\n${a3.stdout}`);
+    && readFileSync(sf + ".usagebench.bak", "utf8").includes(fake) && !fixedText.includes("Tr0ub")
+    && fixedText.includes("[REDACTED:db_url_password]@db.internal"), `exit ${a3.status}\n${a3.stdout}\n${fixedText}`);
 } finally {
   rmSync(home, { recursive: true, force: true });
+}
+
+// unique_messages leaves out zeroed copies (claude-code#95555), as make_fixture.py does
+for (const f of walk(join(fixtures, "claude")).filter((f) => f.includes("compaction-zeroed-usage"))) {
+  const want = JSON.parse(readFileSync(f.replace(/\.jsonl$/, ".expected.json"), "utf8")).unique_messages;
+  const got = expectedFor("claude", readFileSync(f, "utf8")).unique_messages;
+  check(`anon expectedFor unique_messages ${basename(f)}`, got === want, `expected ${want}, got ${got}`);
+}
+
+// audit --fix on a big log dir under a small heap: files are handled one at a time and streamed, never all in memory
+const big = mkdtempSync(join(tmpdir(), "usagebench_big_"));
+try {
+  const bp = join(big, ".claude", "projects", "p");
+  mkdirSync(bp, { recursive: true });
+  const filler = JSON.stringify({ type: "user", message: { content: "lorem 1 ".repeat(250) } }) + "\n";
+  const chunk = filler.repeat(Math.ceil((8 << 20) / filler.length));
+  const bigKey = "sk-ant-api03-" + "Wb4".repeat(12);
+  const nBig = 5, perFile = 3;  // 5 files x 24 MB, heap capped at 64 MB
+  for (let i = 0; i < nBig; i++) {
+    const bf = join(bp, `big${i}.jsonl`);
+    writeFileSync(bf, JSON.stringify({ type: "user", message: { content: `key ${bigKey}` } }) + "\n");
+    for (let j = 0; j < perFile; j++) writeFileSync(bf, chunk, { flag: "a" });
+    const old = new Date(Date.now() - 3600_000);
+    utimesSync(bf, old, old);
+  }
+  const benv: NodeJS.ProcessEnv = { ...process.env, HOME: big, USERPROFILE: big };
+  delete benv.CLAUDE_CONFIG_DIR; delete benv.CODEX_HOME;
+  const bx = spawnSync(process.execPath, ["--max-old-space-size=64", cli, "audit", "--fix", "--yes"],
+    { encoding: "utf8", windowsHide: true, env: benv, cwd: big, maxBuffer: 16 << 20 });
+  const clean = [...Array(nBig).keys()].every((i) => !readFileSync(join(bp, `big${i}.jsonl`), "utf8").includes(bigKey)
+    && existsSync(join(bp, `big${i}.jsonl.usagebench.bak`)));
+  check(`audit --fix --yes, ${nBig} x 24 MB files, 64 MB heap`, bx.status === 1
+    && bx.stdout.includes(`redacted files: ${nBig}, failed or skipped: 0`) && clean,
+    `exit ${bx.status}\n${bx.stdout.slice(-400)}${bx.stderr.slice(-400)}`);
+} finally {
+  rmSync(big, { recursive: true, force: true });
 }
 
 // The published package has no network code: no http/https/net/dns/tls imports and no fetch in dist/.

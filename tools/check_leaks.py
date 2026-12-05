@@ -28,6 +28,10 @@ CHECKS = {
     "sentence_hangul": re.compile(r"[\uac00-\ud7a3][\uac00-\ud7a3 ,.!?]{19,}"),
     "uuid": re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),
     "native_id": re.compile(r"\b(?:msg|req|toolu|resp|call|fc|rs)_[A-Za-z0-9]{12,}"),
+    # Claude Code names project dirs after the cwd: /Users/<x>/p -> -Users-<x>-p, C:\Users\<x>\p -> C--Users-<x>-p.
+    # The username check above only knows the account running the scan (USER=runner in CI); these catch any name.
+    "home_slug": re.compile(r"(?:\b[A-Za-z]-|(?<![\w-]))-(?:Users|home|root)-[^\s\"'/\\-]+"),
+    "projects_slug": re.compile(r"projects[/\\]+-?[A-Za-z]-"),
 }
 
 

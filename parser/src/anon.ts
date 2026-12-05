@@ -1,7 +1,7 @@
 // TypeScript port of tools/make_fixture.py: the same anonymization rules and the same expected-totals file,
 // so `usagebench repro` output can go straight into fixtures/. Keep both in step.
 import { sensitive } from "./secrets.ts";
-import { parse, report } from "./index.ts";
+import { parse, report, zeroedTop } from "./index.ts";
 
 const ENUM_KEYS = new Set(["type", "subtype", "role", "stop_reason", "model", "requestedModel", "advisorModel",
   "version", "cli_version", "source", "originator", "model_provider", "service_tier", "userType", "level", "status",
@@ -80,7 +80,8 @@ export function expectedFor(agent: "claude" | "codex", text: string): Record<str
   const r = report(agent, text) as Record<string, any>;
   const res: Record<string, unknown> = { agent };
   if (agent === "claude") {
-    const keys = new Set(recs.map((x) => JSON.stringify([x.session_id, x.message_id])));
+    // zeroed copies (claude-code#95555) bill nothing and are not counted as messages (as in make_fixture.py)
+    const keys = new Set(recs.filter((x) => !zeroedTop(x.tokens)).map((x) => JSON.stringify([x.session_id, x.message_id])));
     Object.assign(res, { usage_lines: recs.length, unique_messages: keys.size, rule: "claude_last_per_message_id",
       is_sidechain: recs.length > 0 && recs.every((x) => x.is_sidechain) });
   } else {

@@ -35,8 +35,8 @@ const AUDIT: Record<string, RegExp> = {
   slack_token: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g,
   // PEM block; in a JSONL line its newlines are the two characters \n.
   private_key: /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[A-Za-z0-9+\/=: \t-]|\\[nr])*?(?:-----END [A-Z ]*PRIVATE KEY-----|(?=\\[^nr]|[^A-Za-z0-9+\/=: \t\\-]|$))/g,
-  // scheme://user:password@host — the match is the password only.
-  db_url_password: /(?<=\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver):\/\/[^\s:\/@"'\\]*:)[^\s@\/"'\\]+(?=@)/gi,
+  // scheme://user:password@host — the match is the password only; JSON escapes (\" \\) inside it belong to it.
+  db_url_password: /(?<=\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver):\/\/[^\s:\/@"'\\]*:)(?:[^\s@\/"'\\]|\\.)+(?=@)/gi,
 };
 
 // Values that are documentation examples or templates, not secrets.

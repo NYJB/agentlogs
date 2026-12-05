@@ -60,7 +60,7 @@ predate that case. agy is not compared because none of these tools reads its log
 A tracker that passes every fixture can show it:
 
 ```md
-[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](https://github.com/logwright/usagebench/blob/master/reports/tool-comparison.md)
+[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](https://github.com/logwright/usagebench/blob/HEAD/reports/tool-comparison.md)
 ```
 
 [![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](reports/tool-comparison.md)
@@ -140,6 +140,7 @@ number you find gives the wrong answer, and the error is large:
 
 Details and the measurements behind each rule are in [docs/schema_draft.md](docs/schema_draft.md).
 Why two trackers report different totals for the same logs: [docs/why-usage-trackers-disagree.md](docs/why-usage-trackers-disagree.md).
+How Claude Code records tokens (repeated usage blocks, cache pricing, zeroed rows, transcript retention): [docs/claude-code-token-accounting.md](docs/claude-code-token-accounting.md).
 
 ## What this repo provides
 

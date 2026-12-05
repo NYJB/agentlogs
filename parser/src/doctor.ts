@@ -1,6 +1,8 @@
 // `usagebench doctor`: how much would a naive tracker overcount on this machine's own logs?
 // Read-only, offline. Prints counts and ratios only: no log content, no paths below the log root.
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { logFiles, logRoots, parseLenient, progress, readText, type LogAgent, type LogFile } from "./logs.ts";
 import { usage, zeroedTop, type Totals, type UsageRecord } from "./index.ts";
 
@@ -57,6 +59,22 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   return s;
 }
 
+// Claude Code deletes transcripts older than cleanupPeriodDays (default 30, by file mtime, silently) and rejects 0
+// (code.claude.com/docs/en/settings-reference#cleanupperioddays). settings.json is only read.
+function retention(files: LogFile[]): string[] {
+  const dirs = process.env.CLAUDE_CONFIG_DIR?.split(",").map((d) => d.trim()).filter(Boolean);
+  const vals = (dirs?.length ? dirs : [join(homedir(), ".claude")]).map((d) => join(d, "settings.json")).filter((p) => existsSync(p))
+    .map((p) => { try { return JSON.parse(readFileSync(p, "utf8"))?.cleanupPeriodDays; } catch { return undefined; } });
+  if (vals.includes(0))
+    return ["  WARNING: settings.json sets cleanupPeriodDays to 0. Current Claude Code rejects 0 (minimum 1); "
+      + "older versions stopped writing transcripts at all with it (anthropics/claude-code#23710)."];
+  if (vals.some((v) => v !== undefined)) return [];
+  const old = files.filter((f) => Date.now() - f.mtimeMs >= 25 * 86400_000).length;
+  return old ? [`  NOTE: cleanupPeriodDays is not set (default 30): ${fmt(old)} transcript file(s) last modified 25+ days ago; `
+    + "Claude Code deletes them without a message once they pass 30 days (anthropics/claude-code#62250). "
+    + "Set a larger cleanupPeriodDays in settings.json to keep them."] : [];
+}
+
 export function doctor(): number {
   const out: string[] = ["usagebench doctor: read-only, offline; counts and ratios only"];
   const all = { claude: logFiles("claude"), codex: logFiles("codex") };
@@ -79,6 +97,7 @@ export function doctor(): number {
         + `cache_read ${fmt(s.naive.cache_read)} vs ${fmt(s.dedup.cache_read)} (${ratio(s.naive.cache_read, s.dedup.cache_read)})`);
       out.push(`  rows with all 4 top-level usage counters 0 but usage.cache_creation or usage.iterations[0] non-zero: `
         + `${fmt(s.extra.zeroedCopies)} (see anthropics/claude-code#95555)`);
+      out.push(...retention(all.claude));
       if (s.dedup.output) verdict.push(`Claude Code output by ${ratio(s.naive.output, s.dedup.output)}`);
     } else {
       const { sessions, compactedSessions, tcEvents, tcReemit } = s.extra;

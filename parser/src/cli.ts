@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { report, usage, type Totals, type UsageRecord } from "./index.ts";
+import { report, usage, zeroedTop, type Totals } from "./index.ts";
 import { compare } from "./compare.ts";
 import { doctor } from "./doctor.ts";
 import { audit } from "./audit.ts";
@@ -44,7 +44,9 @@ try {
     console.log(JSON.stringify(report(cmd, readFileSync(file, "utf8"), { sourceFile: basename(file) }), null, 1));
   } else if (cmd === "claude" || cmd === "codex") {
     // All local logs of this agent; per file for Codex, (sessionId, message.id) across files for Claude.
-    const agent = cmd as LogAgent, all: UsageRecord[] = [];
+    // Claude: running naive sum + last non-zeroed tokens per key (same result as usage(), without keeping every record)
+    const agent = cmd as LogAgent, last = new Map<string, Totals>();
+    const cNaive: Totals = { input: 0, output: 0, cache_write: 0, cache_read: 0, reasoning: 0 };
     const sum = (ts: Totals[]) => ts.reduce((a, t) => { for (const k of Object.keys(a) as (keyof Totals)[]) a[k] += t[k]; return a; },
       { input: 0, output: 0, cache_write: 0, cache_read: 0, reasoning: 0 } as Totals);
     const naive: Totals[] = [], dedup: Totals[] = [], tcn: Totals[] = [], tcd: Totals[] = [];
@@ -54,7 +56,10 @@ try {
       if (text === null) continue;
       files++;
       const { records } = parseLenient(agent, text);
-      if (agent === "claude") all.push(...records);
+      if (agent === "claude") for (const r of records) {
+        for (const k of Object.keys(cNaive) as (keyof Totals)[]) cNaive[k] += r.tokens[k] ?? 0;
+        if (!zeroedTop(r.tokens)) last.set(JSON.stringify([r.session_id, r.message_id]), { ...r.tokens } as Totals);
+      }
       else {
         naive.push(usage(agent, records, { dedup: false })); dedup.push(usage(agent, records));
         tcn.push(usage(agent, records, { dedup: false, source: "token_count" }));
@@ -62,7 +67,7 @@ try {
       }
     }
     const res: Record<string, unknown> = { agent, files };
-    if (agent === "claude") Object.assign(res, { naive: usage(agent, all, { dedup: false }), dedup: usage(agent, all) });
+    if (agent === "claude") Object.assign(res, { naive: cNaive, dedup: sum([...last.values()]) });
     else Object.assign(res, { naive: sum(naive), dedup: sum(dedup), token_count_naive: sum(tcn), token_count_dedup: sum(tcd) });
     console.log(JSON.stringify(res, null, 1));
   } else {

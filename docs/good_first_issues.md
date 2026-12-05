@@ -1,15 +1,6 @@
 # Good first issues (drafts)
 
-## 1. Add a build step so the CLI works when installed from npm
-
-Node does not strip TypeScript types for files inside `node_modules`, so `bin: src/cli.ts` will fail once
-the package is installed. Add a small build (for example `tsc` as a dev dependency) that emits `dist/*.js`,
-and point `main` and `bin` at it.
-
-Acceptance: `npm pack`, install the tarball in an empty folder, and `npx usagebench claude <fixture>` prints
-the same totals as `node src/cli.ts`. `npm test` still passes. No runtime dependencies.
-
-## 2. Settle whether Codex `input_tokens` includes cached tokens
+## 1. Settle whether Codex `input_tokens` includes cached tokens
 
 The schema leaves open whether `tokens.input` should be `input_tokens - cached_input_tokens`. Find evidence
 (Codex source, docs, or a log where the billed total is known) and update the mapping.
@@ -17,7 +8,7 @@ The schema leaves open whether `tokens.input` should be `input_tokens - cached_i
 Acceptance: `docs/schema_draft.md` states the answer with a source; the parser and the expected rule agree;
 `npm test` passes.
 
-## 4. Cross-file dedup
+## 2. Cross-file dedup
 
 Resumed or forked sessions can copy history into a new file. The schema's rule 6 says the dedup key is
 `(agent, session_id, message_id)` across files, but `usage()` only sees one file at a time.
@@ -25,7 +16,7 @@ Resumed or forked sessions can copy history into a new file. The schema's rule 6
 Acceptance: a way to feed records from several files into one `usage()` call, a fixture pair that shares
 messages, and expected totals that count each message once.
 
-## 5. Gemini CLI (`~/.gemini/tmp/*/chats`) support
+## 3. Gemini CLI (`~/.gemini/tmp/*/chats`) support
 
 The standard Gemini CLI writes chat JSON files that are not covered. Nobody on the team has them locally.
 
