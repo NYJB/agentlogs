@@ -1,11 +1,12 @@
 name: release
 # On a v* tag: pack fixtures/ + manifest.json into fixtures.tar.gz and attach it to the GitHub Release,
-# so trackers in any language can pull the fixtures without Node.
+# so trackers in any language can pull the fixtures without Node. Then publish parser/ to npm via Trusted Publishing (OIDC, no token).
 on:
   push:
     tags: ["v*"]
 permissions:
   contents: write
+  id-token: write
 jobs:
   fixtures:
     runs-on: ubuntu-latest
@@ -27,3 +28,20 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Fixtures tarball: fixtures/ + manifest.json"
           gh release upload "$GITHUB_REF_NAME" fixtures.tar.gz fixtures.tar.gz.sha256 --clobber
+  npm:
+    needs: fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm >= 11.5.1 (trusted publishing)
+        run: npm i -g npm@latest
+      - name: Build
+        working-directory: parser
+        run: npm ci && npm run build
+      - name: Publish
+        working-directory: parser
+        run: npm publish --access public
