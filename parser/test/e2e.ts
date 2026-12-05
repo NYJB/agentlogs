@@ -127,6 +127,7 @@ try {
   const d = cli2("doctor");
   const verdict = `overstate Claude Code output by ${(cN / cD).toFixed(2)}x and Codex output by ${(xN / xD).toFixed(2)}x`;
   check("doctor (temp home)", d.status === 0 && d.stdout.includes(verdict) && d.stdout.includes(`files scanned: ${claudeFx.length}`)
+    && d.stdout.includes("usage.iterations[0] non-zero: 2 (see anthropics/claude-code#95555)")
     && !d.stdout.includes(proj), `exit ${d.status}; want "${verdict}"\n${d.stdout}${d.stderr}`);
 
   const tot = cli2("claude");

@@ -59,6 +59,8 @@ def compute(agent, path):
                 continue
             t = claude_tokens(m["usage"])
             add(naive, t)
+            if t["input"] == t["output"] == t["cache_write"] == t["cache_read"] == 0:
+                continue  # schema_draft rule 1: a zeroed copy never replaces the original line
             last[(r.get("sessionId"), m.get("id"))] = t
         for t in last.values():
             add(dedup, t)

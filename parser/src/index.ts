@@ -29,6 +29,9 @@ export interface UsageRecord {
   raw_type: string;
   // Codex token_count only: false when total_token_usage did not change (a re-emitted copy).
   total_changed?: boolean;
+  // Claude only: all four top-level counters are 0 while usage.cache_creation or usage.iterations[0] still holds
+  // the real numbers (compaction copies, anthropics/claude-code#95555).
+  zeroed_copy?: boolean;
 }
 
 export interface Totals {
@@ -57,6 +60,11 @@ const AGENT_NAMES: Record<string, Agent> = {
   claude: "claude", claude_code: "claude", codex: "codex", agy: "agy", gemini_antigravity: "agy",
 };
 const NORMALIZED: Record<Agent, NormalizedAgent> = { claude: "claude_code", codex: "codex", agy: "gemini_antigravity" };
+
+// A Claude usage row whose four top-level counters are all 0 bills nothing: a real response always has input or
+// cache tokens. Such rows are copies (anthropics/claude-code#95555); dedup ignores them so they cannot replace
+// the original row of the same message.
+export const zeroedTop = (t: Tokens): boolean => !t.input && !t.output && !t.cache_write && !t.cache_read;
 
 export function agentName(name: string): Agent {
   const a = AGENT_NAMES[name];
@@ -109,15 +117,20 @@ export function parse(agentIn: string, jsonlText: string, opts: ParseOptions = {
       const m = o.type === "assistant" ? obj(o.message) : null;
       const u = m ? obj(m.usage) : null;
       if (!m || !u) continue;
-      out.push({
-        ...base(line, "assistant", {
-          input: num(u.input_tokens), output: num(u.output_tokens), cache_write: num(u.cache_creation_input_tokens),
-          cache_read: num(u.cache_read_input_tokens), reasoning: num(obj(u.output_tokens_details)?.thinking_tokens),
-        }),
+      const tokens: Tokens = {
+        input: num(u.input_tokens), output: num(u.output_tokens), cache_write: num(u.cache_creation_input_tokens),
+        cache_read: num(u.cache_read_input_tokens), reasoning: num(obj(u.output_tokens_details)?.thinking_tokens),
+      };
+      const nonzero = (v: unknown) => Object.values(obj(v) ?? {}).some((x) => typeof x === "number" && x > 0);
+      const rec: UsageRecord = {
+        ...base(line, "assistant", tokens),
         agent_version: str(o.version), session_id: str(o.sessionId), message_id: str(m.id),
         parent_id: str(o.parentUuid), is_sidechain: o.isSidechain === true, timestamp: str(o.timestamp),
         model: str(m.model),
-      });
+      };
+      if (zeroedTop(tokens) && (nonzero(u.cache_creation) || nonzero(Array.isArray(u.iterations) ? u.iterations[0] : null)))
+        rec.zeroed_copy = true;
+      out.push(rec);
     } else if (agent === "codex") {
       const p = obj(o.payload) ?? {};
       if (o.type === "session_meta") {
@@ -189,7 +202,7 @@ export function usage(agentIn: string, records: UsageRecord[], opts: UsageOption
   if (agent === "claude") {
     if (!dedup) return sum(records);
     const last = new Map<string, UsageRecord>();
-    for (const r of records) last.set(JSON.stringify([r.session_id, r.message_id]), r);
+    for (const r of records) if (!zeroedTop(r.tokens)) last.set(JSON.stringify([r.session_id, r.message_id]), r);
     return sum([...last.values()]);
   }
   // agy: PLANNER_RESPONSE tokens are per call; other records with token fields (CHECKPOINT) are summaries.

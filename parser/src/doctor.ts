@@ -2,7 +2,7 @@
 // Read-only, offline. Prints counts and ratios only: no log content, no paths below the log root.
 import { homedir } from "node:os";
 import { logFiles, logRoots, parseLenient, progress, readText, type LogAgent, type LogFile } from "./logs.ts";
-import { usage, type Totals, type UsageRecord } from "./index.ts";
+import { usage, zeroedTop, type Totals, type UsageRecord } from "./index.ts";
 
 const F = ["input", "output", "cache_write", "cache_read", "reasoning"] as const;
 const zero = (): Totals => ({ input: 0, output: 0, cache_write: 0, cache_read: 0, reasoning: 0 });
@@ -17,7 +17,7 @@ interface AgentScan { files: number; skipped: number; bad: number; naive: Totals
 function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentScan {
   const s: AgentScan = { files: 0, skipped: 0, bad: 0, naive: zero(), dedup: zero(), extra: {} };
   const claudeLast = new Map<string, UsageRecord>();
-  let usageLines = 0, repeated = 0, compactedSessions = 0, tcEvents = 0, tcReemit = 0, sessions = 0;
+  let usageLines = 0, repeated = 0, zeroedCopies = 0, compactedSessions = 0, tcEvents = 0, tcReemit = 0, sessions = 0;
   const tc = { naive: zero(), dedup: zero() };
   for (const f of files) {
     tick();
@@ -31,7 +31,8 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
         const k = JSON.stringify([r.session_id, r.message_id]);
         usageLines++;
         if (claudeLast.has(k)) repeated++;
-        claudeLast.set(k, r);
+        if (r.zeroed_copy) zeroedCopies++;
+        if (!zeroedTop(r.tokens)) claudeLast.set(k, r);
         for (const x of F) s.naive[x] += r.tokens[x] ?? 0;
       }
     } else {
@@ -48,7 +49,7 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   }
   if (agent === "claude") {
     for (const r of claudeLast.values()) for (const x of F) s.dedup[x] += r.tokens[x] ?? 0;
-    s.extra = { usageLines, repeated };
+    s.extra = { usageLines, repeated, zeroedCopies };
   } else {
     s.extra = { sessions, compactedSessions, tcEvents, tcReemit };
     s.tc = tc;
@@ -76,6 +77,8 @@ export function doctor(): number {
       out.push(`  usage lines: ${fmt(usageLines)}; repeating an earlier (sessionId, message.id): ${fmt(repeated)} (${pct(repeated, usageLines)})`);
       out.push(`  naive vs dedup: output ${fmt(s.naive.output)} vs ${fmt(s.dedup.output)} (${ratio(s.naive.output, s.dedup.output)}), `
         + `cache_read ${fmt(s.naive.cache_read)} vs ${fmt(s.dedup.cache_read)} (${ratio(s.naive.cache_read, s.dedup.cache_read)})`);
+      out.push(`  rows with all 4 top-level usage counters 0 but usage.cache_creation or usage.iterations[0] non-zero: `
+        + `${fmt(s.extra.zeroedCopies)} (see anthropics/claude-code#95555)`);
       if (s.dedup.output) verdict.push(`Claude Code output by ${ratio(s.naive.output, s.dedup.output)}`);
     } else {
       const { sessions, compactedSessions, tcEvents, tcReemit } = s.extra;

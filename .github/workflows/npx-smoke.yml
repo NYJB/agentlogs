@@ -1,0 +1,22 @@
+name: npx smoke
+# The published package starts on every OS: `npx --yes usagebench@latest --help`.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  npx-help:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: npx --yes usagebench@latest --help
+        shell: bash
+        run: npx --yes usagebench@latest --help

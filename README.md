@@ -129,6 +129,7 @@ number you find gives the wrong answer, and the error is large:
   session id, message id, version, cache-write or reasoning counts in the log.
 
 Details and the measurements behind each rule are in [docs/schema_draft.md](docs/schema_draft.md).
+Why two trackers report different totals for the same logs: [docs/why-usage-trackers-disagree.md](docs/why-usage-trackers-disagree.md).
 
 ## What this repo provides
 
@@ -174,6 +175,7 @@ named `<cli version>_<feature>.jsonl`; agy logs have no version, so its fixture 
 | `claude/2.1.334_main` | content blocks of one response repeat the same `usage` (dedup by `message.id`) |
 | `claude/2.1.335_sidechain` | subagent file, `isSidechain: true` on every line |
 | `claude/2.1.335_stream-abort-tool-error` | a response interrupted mid-stream (`stop_reason` null, partial usage) followed by a tool error |
+| `claude/2.1.321_compaction-zeroed-usage.{original,continued}` | two-file case: the continued session repeats a response of the original with all four top-level usage counters 0 (real numbers only in `usage.cache_creation` / `usage.iterations[0]`, claude-code#95555); together they count the original once |
 | `claude/synthetic_duplicate-id-partial-usage` | synthetic: first line of a message has a partial usage snapshot, the last one the final usage |
 | `codex/0.160.0_compacted` | `compacted` copies of usage records; `token_count` events re-emitted with an unchanged total |
 | `codex/0.171.0-alpha.13.2_subagent-forked` | forked subagent: the parent's `session_meta` repeated on line 2 must not replace the file's own |

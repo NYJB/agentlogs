@@ -131,6 +131,8 @@ def expected(agent, path):
                  "cache_write": u.get("cache_creation_input_tokens"), "cache_read": u.get("cache_read_input_tokens"),
                  "reasoning": (u.get("output_tokens_details") or {}).get("thinking_tokens")}
             _add(naive, t); n += 1; side.add(o.get("isSidechain") is True)
+            if not any(t[k] for k in ("input", "output", "cache_write", "cache_read")):
+                continue  # zeroed copy (claude-code#95555): bills nothing, must not replace the original
             last[(o.get("sessionId"), m.get("id"))] = t  # rule 1: last line per message.id
         for t in last.values(): _add(dedup, t)
         res.update(usage_lines=n, unique_messages=len(last), rule="claude_last_per_message_id",

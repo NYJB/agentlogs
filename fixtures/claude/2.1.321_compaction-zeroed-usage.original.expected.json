@@ -1,0 +1,21 @@
+{
+ "agent": "claude",
+ "usage_lines": 2,
+ "unique_messages": 1,
+ "rule": "claude_last_per_message_id",
+ "is_sidechain": false,
+ "naive": {
+  "input": 4,
+  "output": 3274,
+  "cache_write": 15530,
+  "cache_read": 478262,
+  "reasoning": 1590
+ },
+ "dedup": {
+  "input": 2,
+  "output": 1637,
+  "cache_write": 7765,
+  "cache_read": 239131,
+  "reasoning": 795
+ }
+}
