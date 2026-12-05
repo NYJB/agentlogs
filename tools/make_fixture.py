@@ -25,6 +25,10 @@ ENUM_KEYS = {"type", "subtype", "role", "stop_reason", "model", "requestedModel"
              # usage enums that cost readers deserialize strictly (ccusage WireSpeed fails on "<redacted>")
              "speed", "inference_geo", "reasoning_effort", "effort", "approval_policy"}
 ENUM_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-+]{0,39}$")
+# model ids also come as Bedrock "us.anthropic.claude-opus-4-6-v1:0" and Vertex "claude-opus-4-6@20260514";
+# no dot after "@", so an e-mail address is still redacted
+MODEL_KEYS = {"model", "requestedModel", "advisorModel"}
+MODEL_OK = re.compile(r"^(?=.{1,64}$)[A-Za-z0-9][A-Za-z0-9_.\-+:]*(@[A-Za-z0-9_\-]+)?$")
 KEY_OK = re.compile(r"^[A-Za-z_][A-Za-z0-9_\-]{0,40}$")
 ID_KEY = re.compile(r"(id|ids|uuid)$", re.I)
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -89,7 +93,7 @@ class Anon:
             except ValueError: return RED
         if ID_KEY.search(key) or UUID.match(v) or PREFIX_ID.match(v):
             return self.fake_id(v, key)
-        if key in ENUM_KEYS and ENUM_OK.match(v):
+        if key in ENUM_KEYS and (MODEL_OK if key in MODEL_KEYS else ENUM_OK).match(v):
             return guard(key, v)
         return RED
 

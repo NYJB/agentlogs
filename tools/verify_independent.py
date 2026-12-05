@@ -101,15 +101,18 @@ def compute(agent, path):
                    unique_messages=len(seen), compacted_copies=copies, token_count_events=tc_events,
                    token_count_naive=tc_naive, token_count_dedup=tc_dedup)
     elif agent == "agy":
-        # per-call tokens on PLANNER_RESPONSE steps; no cache-write / reasoning in the log
+        # per-call tokens on PLANNER_RESPONSE steps; other records with token fields (CHECKPOINT summaries)
+        # count only in naive. No cache-write / reasoning in the log.
         n = 0
         for r in recs:
-            if r.get("type") != "PLANNER_RESPONSE":
+            if not isinstance(r.get("input_tokens"), int):
                 continue
-            n += 1
-            add(naive, {"input": r.get("input_tokens", 0), "output": r.get("output_tokens", 0),
-                        "cache_write": 0, "cache_read": r.get("cache_read_tokens", 0), "reasoning": 0})
-        dedup.update(naive)
+            t = {"input": r.get("input_tokens", 0), "output": r.get("output_tokens", 0),
+                 "cache_write": 0, "cache_read": r.get("cache_read_tokens", 0), "reasoning": 0}
+            add(naive, t)
+            if r.get("type") == "PLANNER_RESPONSE":
+                n += 1
+                add(dedup, t)
         out.update(usage_lines=n, unique_messages=n)
     return out
 

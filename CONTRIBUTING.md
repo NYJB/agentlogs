@@ -12,6 +12,8 @@ fixtures made with `tools/make_fixture.py` go into the repo, and only after `too
 
 ## Adding a fixture
 
+Commands use `python`; on macOS and Linux it may be `python3`.
+
 1. Make the fixture and its expected totals:
 
    ```sh
@@ -35,19 +37,25 @@ fixtures made with `tools/make_fixture.py` go into the repo, and only after `too
    A case you cannot find in a real log may be added as a hand-written `synthetic_<feature>.jsonl` (fake ids,
    `<redacted>` strings, no real content), with its `.expected.json` made by `make_fixture.py --expected`.
 
-3. Pin the source so the fixture can be rebuilt: add an entry to your own
-   `tools/fixture_sources.local.json` (format in `tools/fixture_sources.example.json`), then run
-   `python tools/build_fixtures.py --check`. Every fixture should report `SAME`.
-
-4. Run the parser against all fixtures:
+3. Run the parser against all fixtures:
 
    ```sh
    cd parser && npm test
    python tools/test_tools.py
    ```
 
+   `npm test` runs the TypeScript sources directly, so it needs Node 22.18+ (or 23.6+); Node 20 can
+   `npm run build` but not `npm test`.
+
    If the new fixture fails, either the parser misses a case (fix the parser) or the expected rule in
    `make_fixture.py` is wrong (fix it and explain why in the pull request).
+
+## Maintainer only: rebuild fixtures from pinned sources
+
+Pin each source log in your own `tools/fixture_sources.local.json` (format in
+`tools/fixture_sources.example.json`; its entries point to the maintainer's logs and report
+`MISSING SOURCE` on any other machine), then run `python tools/build_fixtures.py --check`.
+Every fixture should report `SAME`. Contributors skip this step.
 
 ## Code changes
 

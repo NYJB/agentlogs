@@ -77,6 +77,15 @@ class AnonymizerRefuses(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(dst.exists())
 
+    def test_bedrock_and_vertex_model_ids_are_kept(self):
+        for model in ("us.anthropic.claude-opus-4-6-v1:0", "claude-opus-4-6@20260514"):
+            with self.subTest(model):
+                r, dst = run_make(claude_log(**{"message.model": model}))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn(model, dst.read_text(encoding="utf-8"))
+        r, dst = run_make(claude_log(**{"message.model": "x@y.z"}))  # e-mail shape stays redacted
+        self.assertNotIn("x@y.z", dst.read_text(encoding="utf-8"))
+
     def test_secret_in_structural_field_is_refused(self):
         cases = {"message.id": "anthropic_key", "sessionId": "drive_path", "requestId": "email",
                  "uuid": "github_token", "message.model": "openai_key", "version": "aws_key"}

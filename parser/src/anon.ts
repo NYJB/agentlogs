@@ -7,6 +7,10 @@ const ENUM_KEYS = new Set(["type", "subtype", "role", "stop_reason", "model", "r
   "version", "cli_version", "source", "originator", "model_provider", "service_tier", "userType", "level", "status",
   "plan_type", "speed", "inference_geo", "reasoning_effort", "effort", "approval_policy"]);
 const ENUM_OK = /^[A-Za-z0-9][A-Za-z0-9_.\-+]{0,39}$/;
+// model ids also come as Bedrock "us.anthropic.claude-opus-4-6-v1:0" and Vertex "claude-opus-4-6@20260514";
+// no dot after "@", so an e-mail address is still redacted
+const MODEL_KEYS = new Set(["model", "requestedModel", "advisorModel"]);
+const MODEL_OK = /^(?=.{1,64}$)[A-Za-z0-9][A-Za-z0-9_.\-+:]*(@[A-Za-z0-9_\-]+)?$/;
 const KEY_OK = /^[A-Za-z_][A-Za-z0-9_\-]{0,40}$/;
 const ID_KEY = /(id|ids|uuid)$/i;
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -61,7 +65,7 @@ export class Anon {
     if (typeof v !== "string" || v === "") return v;
     if (ISO.test(v)) return this.time(v);
     if (ID_KEY.test(key) || UUID.test(v) || PREFIX_ID.test(v)) return this.fakeId(v, key);
-    if (ENUM_KEYS.has(key) && ENUM_OK.test(v)) return guard(key, v);
+    if (ENUM_KEYS.has(key) && (MODEL_KEYS.has(key) ? MODEL_OK : ENUM_OK).test(v)) return guard(key, v);
     return RED;
   }
 }

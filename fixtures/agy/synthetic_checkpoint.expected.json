@@ -1,0 +1,22 @@
+{
+ "agent": "agy",
+ "synthetic": true,
+ "usage_lines": 2,
+ "unique_messages": 2,
+ "other_token_records": 1,
+ "rule": "agy_planner_response",
+ "naive": {
+  "input": 5400,
+  "output": 200,
+  "cache_write": 0,
+  "cache_read": 3000,
+  "reasoning": 0
+ },
+ "dedup": {
+  "input": 2700,
+  "output": 100,
+  "cache_write": 0,
+  "cache_read": 1500,
+  "reasoning": 0
+ }
+}
