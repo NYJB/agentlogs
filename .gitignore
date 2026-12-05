@@ -11,3 +11,5 @@ transcript_full.jsonl
 *.log
 dist/
 *.tgz
+parser/README.md
+parser/LICENSE
