@@ -15,7 +15,8 @@
     "agentlogs": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "fixtures"
   ],
   "engines": {
     "node": ">=23.6"
@@ -23,7 +24,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepare": "npm run build",
-    "prepack": "node -e \"for (const f of ['README.md', 'LICENSE']) require('fs').copyFileSync('../' + f, f)\"",
+    "prepack": "node -e \"const fs = require('fs'); for (const f of ['README.md', 'LICENSE']) fs.copyFileSync('../' + f, f); fs.rmSync('fixtures', {recursive: true, force: true}); for (const a of ['claude', 'codex']) fs.cpSync('../fixtures/' + a, 'fixtures/' + a, {recursive: true})\"",
     "test": "node test/e2e.ts"
   },
   "devDependencies": {

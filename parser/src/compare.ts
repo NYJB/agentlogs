@@ -1,0 +1,145 @@
+// `agentlogs compare`: run ccusage, tokscale and (optionally) splitrail on every bundled Claude/Codex fixture
+// and compare their totals with .expected.json. Port of tools/compare_tools.py (same placement, env and
+// expected-value rules; see that file's docstring). Prints a scorecard; returns 1 on any mismatch or error.
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+type Totals = Record<string, number | null | undefined>;
+const F = ["input", "output", "cache_write", "cache_read", "reasoning"] as const;
+const pkg = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// In a clone, use the repo's fixtures/; an installed package uses the copy made at prepack.
+function fixturesDir(): string {
+  const repo = join(pkg, "..", "fixtures");
+  if (basename(pkg) === "parser" && existsSync(repo)) return repo;
+  return join(pkg, "fixtures");
+}
+
+function run(cmd: string, env: NodeJS.ProcessEnv, cwd: string): string {
+  const r = spawnSync(cmd, { shell: true, env, cwd, encoding: "utf8", timeout: 300_000, windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error(`exit ${r.status}: ${(r.stderr ?? "").trim().slice(-300)}`);
+  return r.stdout;
+}
+
+function runJson(cmd: string, env: NodeJS.ProcessEnv): any {
+  const out = run(cmd, env, env.HOME!);  // cwd = throwaway home: tokscale writes .tokscale/ into it
+  return JSON.parse(out.slice(out.indexOf("{")));  // ccusage/tokscale may print a notice first
+}
+
+function place(agent: string, fixture: string, home: string): void {
+  let dst: string;
+  if (agent === "claude") {
+    const lines = readFileSync(fixture, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+    const sid = lines.find((o) => o.sessionId)?.sessionId ?? "session";
+    dst = join(home, ".claude", "projects", "fixture", `${sid}.jsonl`);
+  } else {
+    dst = join(home, ".codex", "sessions", "2026", "01", "01",
+      "rollout-2026-01-01T00-00-00-0199a000-0000-7000-8000-000000000001.jsonl");
+  }
+  mkdirSync(dirname(dst), { recursive: true });
+  copyFileSync(fixture, dst);
+}
+
+const ccusage = (cmd: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
+  const t = runJson(`${cmd} ${agent} daily --json --offline`, env).totals;
+  return { input: t.inputTokens, output: t.outputTokens, cache_write: t.cacheCreationTokens,
+    cache_read: t.cacheReadTokens, reasoning: t.reasoningOutputTokens };
+};
+
+const tokscale = (cmd: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
+  const d = runJson(`${cmd} models --json --offline --client ${agent}`, env);
+  const reasoning = d.entries.reduce((s: number, e: any) => s + (e.reasoning ?? 0), 0);
+  return { input: d.totalInput, output: d.totalOutput + (agent === "codex" ? reasoning : 0),  // excludes reasoning
+    cache_write: d.totalCacheWrite, cache_read: d.totalCacheRead, reasoning };
+};
+
+const splitrail = (bin: string) => (agent: string, env: NodeJS.ProcessEnv): Totals => {
+  const name = agent === "claude" ? "Claude Code" : "Codex CLI";
+  const d = runJson(`"${bin}" stats`, env);
+  const t: Record<string, number> = { input: 0, output: 0, cache_write: 0, cache_read: 0, reasoning: 0 };
+  for (const a of d.analyzer_stats.filter((a: any) => a.analyzer_name === name))
+    for (const day of Object.values<any>(a.daily_stats))
+      for (const m of Object.values<any>(day.model_stats ?? {})) {
+        t.input += m.inputTokens; t.output += m.outputTokens; t.cache_write += m.cacheCreationTokens;
+        t.cache_read += m.cacheReadTokens; t.reasoning += m.reasoningTokens;
+      }
+  if (agent === "codex") { t.input += t.cache_write; t.cache_write = 0; }  // estimated split (splitrail #300)
+  return t;
+};
+
+function version(cmd: string): string {
+  try {
+    return run(`${cmd} --version`, process.env, tmpdir()).trim().split(/\r?\n/).pop() || "?";
+  } catch (e) {
+    return `unavailable (${(e as Error).message.slice(0, 80)})`;
+  }
+}
+
+function expectedInToolTerms(agent: string, exp: any): Totals {
+  if (agent === "claude") return { ...exp.dedup };
+  const e = { ...exp.token_count_dedup };
+  e.input -= e.cache_read;  // uncached input
+  return e;
+}
+
+export function compare(args: string[]): number {
+  const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
+  const tools: Record<string, { fn: (a: string, env: NodeJS.ProcessEnv) => Totals; ver: string }> = {};
+  const cc = opt("--ccusage") ?? "npx -y ccusage@latest", ts = opt("--tokscale") ?? "npx -y tokscale@latest";
+  tools.ccusage = { fn: ccusage(cc), ver: version(cc) };
+  tools.tokscale = { fn: tokscale(ts), ver: version(ts) };
+  const sr = opt("--splitrail");
+  if (sr) tools.splitrail = { fn: splitrail(sr), ver: version(`"${sr}"`) };
+
+  const fx = fixturesDir();
+  const score: Record<string, { ok: number; n: number }> = {};
+  for (const t of Object.keys(tools)) score[t] = { ok: 0, n: 0 };
+  const tmp = mkdtempSync(join(tmpdir(), "agentlogs_cmp_"));
+  try {
+    for (const agent of ["claude", "codex"]) {
+      const dir = join(fx, agent);
+      if (!existsSync(dir)) continue;
+      for (const f of readdirSync(dir).filter((n) => n.endsWith(".expected.json")).sort()) {
+        const exp = JSON.parse(readFileSync(join(dir, f), "utf8"));
+        const stem = f.replace(/\.expected\.json$/, "");
+        const home = join(tmp, stem, "home");
+        place(agent, join(dir, `${stem}.jsonl`), home);
+        const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home,
+          CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") };
+        // keep npx's cache where it was (on Linux/macOS it lives under HOME)
+        if (process.platform !== "win32" && !env.npm_config_cache) env.npm_config_cache = join(homedir(), ".npm");
+        const e = expectedInToolTerms(agent, exp);
+        for (const [tool, { fn }] of Object.entries(tools)) {
+          score[tool].n++;
+          let result: string;
+          try {
+            const got = fn(agent, env);
+            const diff = F.filter((k) => got[k] != null && got[k] !== e[k]);
+            // A tool that does not report reasoning (null/0 while expected > 0) is not a diff.
+            const real = diff.filter((k) => !(k === "reasoning" && !got[k]));
+            result = real.length ? "diff " + real.map((k) => `${k} ${got[k]! - e[k]! > 0 ? "+" : ""}${got[k]! - e[k]!}`).join(", ")
+              : "match";
+          } catch (x) {
+            result = `error: ${(x as Error).message}`;
+          }
+          if (result === "match") score[tool].ok++;
+          console.log(`${result === "match" ? "PASS" : "FAIL"} ${agent}/${stem} ${tool}${result === "match" ? "" : ": " + result}`);
+        }
+      }
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log("\nscorecard (fixtures matching .expected.json)");
+  let bad = 0;
+  for (const [t, s] of Object.entries(score)) {
+    console.log(`${tools[t].ver.startsWith(t) ? tools[t].ver : t + " " + tools[t].ver}: ${s.ok}/${s.n}`);
+    if (s.ok !== s.n || s.n === 0) bad++;
+  }
+  return bad ? 1 : 0;
+}

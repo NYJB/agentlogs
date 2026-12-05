@@ -13,3 +13,4 @@ dist/
 *.tgz
 parser/README.md
 parser/LICENSE
+parser/fixtures/

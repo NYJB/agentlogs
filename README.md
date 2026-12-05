@@ -1,6 +1,35 @@
 # agentlogs
 
-Status: **pre-release**. The schema is a draft, the parser is not published to npm, and the API may change.
+Anonymized AI coding agent session logs (Claude Code, Codex, antigravity-cli) with expected token totals, for testing usage trackers.
+
+Agent logs repeat usage numbers (Claude Code copies one response's `usage` onto every content block; Codex re-emits
+`token_count` events and copies usage into `compacted` records), so a tracker that sums every line overcounts.
+These fixtures pin the right totals, and a small reference parser shows the dedup rules.
+
+Status: pre-release (0.x), schema draft.
+
+## Tool compatibility
+
+| tool | version | result | note |
+|---|---|---|---|
+| ccusage | 20.1.2 | 8/8 | |
+| tokscale | 4.24.0 | 8/8 | |
+| splitrail | 3.13.1 | 6/8 | edge case found (re-emitted Codex `token_count` events), fix proposed in [Piebald-AI/splitrail#314](https://github.com/Piebald-AI/splitrail/pull/314) |
+
+8 Claude and Codex fixtures, 2 of them synthetic; agy is not compared because none of the three tools reads its
+log format. Full numbers: [reports/tool-comparison.md](reports/tool-comparison.md).
+
+## Quick start
+
+```sh
+npm i @ginipigi/agentlogs
+npx @ginipigi/agentlogs <claude|codex|agy> <file.jsonl>   # prints naive and deduplicated totals
+python tools/compare_tools.py                             # from a clone: rerun the tool comparison
+```
+
+Next release (0.2.0, not on npm yet): `agentlogs compare [--ccusage <cmd>] [--tokscale <cmd>] [--splitrail <bin>]`
+runs the same comparison over the bundled fixtures, prints a scorecard per tool and exits 1 on any mismatch.
+From a clone today: `node parser/src/cli.ts compare`.
 
 ## The problem
 
