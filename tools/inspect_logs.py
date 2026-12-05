@@ -117,7 +117,7 @@ def lines_of(fp):
 # ---------------- Claude Code ----------------
 def claude():
     a = Agg(); root = HOME / ".claude" / "projects"
-    if not root.exists(): return {"status": "없음"}
+    if not root.exists(): return {"status": "not_found"}
     allf = list(root.rglob("*.jsonl"))
     files = recent(allf)
     a.extra["file_kind"]["total_jsonl_found"] = len(allf)
@@ -190,7 +190,7 @@ def claude():
 # ---------------- Codex ----------------
 def codex():
     a = Agg(); root = HOME / ".codex" / "sessions"
-    if not root.exists(): return {"status": "없음"}
+    if not root.exists(): return {"status": "not_found"}
     allf = list(root.rglob("rollout-*.jsonl"))
     files = recent(allf)
     a.extra["file_kind"]["total_rollout_found"] = len(allf)
@@ -241,7 +241,7 @@ def codex():
 # ---------------- Gemini / Antigravity ----------------
 def gemini():
     root = HOME / ".gemini"
-    if not root.exists(): return {"status": "없음"}
+    if not root.exists(): return {"status": "not_found"}
     a = Agg(); ext = Counter(); cand = []
     deny = re.compile(r"cred|oauth|token|account|secret|key|auth|settings|config", re.I)
     for fp in root.rglob("*"):

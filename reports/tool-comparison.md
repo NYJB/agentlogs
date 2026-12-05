@@ -28,7 +28,7 @@ splitrail: edge case reported, fix proposed upstream (Piebald-AI/splitrail#314)
 
 ## Findings
 
-Run on 2026-12-06 against the 9 fixtures above (agy is skipped: none of these tools reads the
+Run on 2026-12-06 against the 8 fixtures above (agy is skipped: none of these tools reads the
 antigravity-cli `transcript.jsonl` format; they read `conversations` protobuf or an RPC cache).
 
 ccusage and tokscale match every Claude Code and Codex fixture.

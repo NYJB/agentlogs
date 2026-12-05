@@ -43,8 +43,9 @@ it reported that summing every usage line would overstate Claude Code output tok
 | tokscale | 4.24.0 | 8/8 | |
 | splitrail | 3.13.1 | | edge case found in 3.13.1; fix proposed in [Piebald-AI/splitrail#314](https://github.com/Piebald-AI/splitrail/pull/314) (in review) |
 
-8 Claude Code and Codex fixtures, 2 of them synthetic; agy is not compared because none of these tools reads its
-log format. Full numbers: [reports/tool-comparison.md](reports/tool-comparison.md).
+10 Claude Code and Codex fixture files, 2 of them synthetic; the claude-code#95555 case is one case made of two files
+(`.original` + `.continued`), each with its own `.expected.json`. The tool results above cover the 8 fixtures that
+predate that case. agy is not compared because none of these tools reads its log format. Full numbers: [reports/tool-comparison.md](reports/tool-comparison.md).
 
 ### Badge for trackers
 
@@ -118,8 +119,9 @@ AI coding agents write session logs as JSONL, and those logs hold token usage. A
 number you find gives the wrong answer, and the error is large:
 
 - **Claude Code** writes one line per content block (thinking, text, tool call) of a single API response,
-  and copies the same `usage` object onto each line. Summing every line overstated output tokens about
-  2x (2.04x) and cache reads 1.71x on the logs we measured. The fix is to keep one line per
+  and copies the same `usage` object onto each line. Summing every line overstated output tokens 4.19x
+  and cache reads 4.24x in a full `usagebench doctor` run over 11,454 session files (an earlier 30-file sample,
+  used to write the dedup rules, gave 2.04x and 1.71x). The fix is to keep one line per
   `(sessionId, message.id)`.
 - **Codex** has two usage streams. `token_usage_record` holds per-response usage, but `compacted`
   records carry a copy of the latest one, so counting both double counts. The older `token_count` events

@@ -54,3 +54,33 @@ jobs:
         run: |
           if [ -s gate/summary.md ]; then cat gate/summary.md; exit 1; fi
           echo "all fixture checks passed"
+  # The packed tarball installs and runs on every OS and the supported Node versions (engines: >=20).
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Build and pack
+        working-directory: parser
+        shell: bash
+        run: npm ci && npm run build && npm pack
+      - name: Install the tarball in an empty folder and run it
+        shell: bash
+        run: |
+          W=$(cd "$GITHUB_WORKSPACE" && (pwd -W 2>/dev/null || pwd))   # forward slashes on Windows too
+          mkdir "$RUNNER_TEMP/t" && cd "$RUNNER_TEMP/t"
+          npm init -y > /dev/null
+          npm install "$W"/parser/usagebench-*.tgz
+          want=$(node -p "require('$W/parser/package.json').version")
+          test "$(npx usagebench --version)" = "$want"
+          npx usagebench --help | head -1 | grep -q '^usagebench:'
+          npx usagebench doctor --help > /dev/null
+          npx usagebench claude "$W/fixtures/claude/2.1.334_main.jsonl" > out.json
+          node -e "const g=require('./out.json'),e=require('$W/fixtures/claude/2.1.334_main.expected.json'); if (JSON.stringify(g.dedup)!==JSON.stringify(e.dedup)) { console.error(g.dedup, e.dedup); process.exit(1) }"

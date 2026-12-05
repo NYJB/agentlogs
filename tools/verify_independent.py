@@ -1,7 +1,7 @@
 """Independent third computation of fixture totals, written from README.md and docs/schema_draft.md only.
 
 For every fixture it computes naive and dedup totals, then compares them with the fixture's
-.expected.json and with the TypeScript parser CLI (`node parser/src/cli.ts <agent> <file>`).
+.expected.json and with the TypeScript parser CLI (`node parser/dist/cli.js <agent> <file>`, or `parser/src/cli.ts` before a build).
 Exit code 0 only if all three agree on every fixture.
 
     python tools/verify_independent.py
@@ -115,7 +115,9 @@ def compute(agent, path):
 
 
 def parser_cli(agent, path):
-    r = subprocess.run(["node", "src/cli.ts", agent, str(path)], cwd=ROOT / "parser", capture_output=True,
+    # the built CLI (what npm ships) when present, else the TypeScript source (Node >= 23.6)
+    cli = "dist/cli.js" if (ROOT / "parser" / "dist" / "cli.js").exists() else "src/cli.ts"
+    r = subprocess.run(["node", cli, agent, str(path)], cwd=ROOT / "parser", capture_output=True,
                        text=True, encoding="utf-8", timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return json.loads(r.stdout) if r.returncode == 0 else {"error": r.stderr.strip()[:200]}
 

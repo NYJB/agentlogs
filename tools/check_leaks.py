@@ -25,7 +25,7 @@ CHECKS = {
     **SENSITIVE,
     "url": re.compile(r"https?://"),
     "sentence_latin": re.compile(r"(?:[A-Za-z']+[ ,.;:!?]+){3,}[A-Za-z']+"),
-    "sentence_hangul": re.compile(r"[가-힣][가-힣 ,.!?]{19,}"),
+    "sentence_hangul": re.compile(r"[\uac00-\ud7a3][\uac00-\ud7a3 ,.!?]{19,}"),
     "uuid": re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),
     "native_id": re.compile(r"\b(?:msg|req|toolu|resp|call|fc|rs)_[A-Za-z0-9]{12,}"),
 }

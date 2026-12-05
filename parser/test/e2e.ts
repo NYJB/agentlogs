@@ -124,6 +124,12 @@ try {
     check(`${c} ${flag} prints help`, h.status === 0 && h.stdout.startsWith("usagebench:") && ms < 1000
       && !existsSync(join(home, "rp_help")), `exit ${h.status}, ${ms} ms\n${h.stdout.slice(0, 200)}${h.stderr}`);
   }
+  const ver = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")).version;
+  for (const a of [["--version"], ["-v"], ["doctor", "--version"], ["audit", "-v"]]) {
+    const v = cli2(...a);
+    check(`${a.join(" ")} prints ${ver}`, v.status === 0 && v.stdout.trim() === ver, `exit ${v.status}
+${v.stdout}${v.stderr}`);
+  }
   const d = cli2("doctor");
   const verdict = `overstate Claude Code output by ${(cN / cD).toFixed(2)}x and Codex output by ${(xN / xD).toFixed(2)}x`;
   check("doctor (temp home)", d.status === 0 && d.stdout.includes(verdict) && d.stdout.includes(`files scanned: ${claudeFx.length}`)

@@ -6,6 +6,12 @@ says where it was measured. Watch this repo (Watch → Custom → Releases) to g
 
 ## Claude Code
 
+### 2.1.321 (measured: `fixtures/claude/2.1.321_compaction-zeroed-usage.{original,continued}`, anthropics/claude-code#95555)
+- After a compaction, the continued session repeats assistant rows of the original session (same `message.id`
+  and `requestId`) with the 4 top-level counters (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`,
+  `cache_read_input_tokens`) set to 0; `usage.cache_creation` and `usage.iterations[0]` keep the original values.
+  Such rows bill nothing and must not replace the original; `usagebench doctor` counts them.
+
 ### 2.1.334 / 2.1.335 (measured: `fixtures/claude/2.1.334_main`, `2.1.335_*`)
 - One line per content block of an API response; every line repeats the same `message.usage`.
   Dedup key: `(sessionId, message.id)`. Measured on the authors' logs: 43.5% of usage lines are repeats.

@@ -14,6 +14,7 @@ No network code; read-only (only \`audit --fix --yes\` writes, and keeps a backu
 Log directories are found automatically (~/.claude/projects, ~/.codex/sessions; CLAUDE_CONFIG_DIR / CODEX_HOME override).
 
 usage:
+  usagebench --version | -v                 package version
   usagebench doctor                         how much a naive tracker would overcount on your logs
   usagebench audit [--fix [--yes]]          plaintext secrets in your logs (masked; --fix redacts, dry run without --yes)
   usagebench repro [--latest|--session <id>] [--agent claude|codex] [--tracker <name>] [--out <dir>] [--max-kb 50]
@@ -28,6 +29,10 @@ compare, diff and repro --tracker run the trackers you have (ccusage, tokscale, 
 
 const [cmd, ...rest] = process.argv.slice(2);
 const commands: Record<string, (a: string[]) => number> = { compare, doctor: () => doctor(), audit, repro, diff };
+// `--version` / `-v` anywhere: the package version (package.json sits one level above both src/ and dist/).
+if ([cmd, ...rest].some((a) => a === "--version" || a === "-v")) {
+  console.log(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version); process.exit(0);
+}
 if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") { console.log(HELP); process.exit(cmd ? 0 : 2); }
 // `<cmd> --help` / `-h` prints help before any command code runs (no log scan, no file access).
 if (rest.includes("--help") || rest.includes("-h")) { console.log(HELP); process.exit(0); }
