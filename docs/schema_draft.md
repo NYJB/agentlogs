@@ -17,7 +17,7 @@ Scope: one JSONL line = one billable model response (usage event). Content (prom
 | `is_sidechain` | bool | yes | True for subagent / sidechain traffic |
 | `timestamp` | str | yes | RFC 3339 UTC |
 | `model` | str \| null | yes | Model name as logged |
-| `tokens.input` | int | yes | Uncached input tokens |
+| `tokens.input` | int | yes | Input tokens as the agent records them (Codex: includes cached, see mapping) |
 | `tokens.output` | int | yes | Output tokens, including reasoning if the agent does |
 | `tokens.cache_write` | int \| null | yes | null = agent does not report it |
 | `tokens.cache_read` | int \| null | yes | |
@@ -42,7 +42,7 @@ Null means "not reported by the agent", 0 means "reported as zero". Parsers must
 | is_sidechain | `isSidechain` (missing → false) | `session_meta.payload.source.subagent` present | false |
 | timestamp | `timestamp` | `timestamp` | `created_at` |
 | model | `message.model` | latest `turn_context.payload.model` before the record | `model` |
-| tokens.input | `message.usage.input_tokens` | `usage.input_tokens` − `usage.cached_input_tokens` (Open question: is input inclusive of cached?) | `input_tokens` |
+| tokens.input | `message.usage.input_tokens` | `usage.input_tokens` as recorded (includes `cached_input_tokens`; uncached = input − cache_read) | `input_tokens` |
 | tokens.output | `message.usage.output_tokens` | `usage.output_tokens` | `output_tokens` |
 | tokens.cache_write | `message.usage.cache_creation_input_tokens` | `usage.cache_write_input_tokens` | null |
 | tokens.cache_read | `message.usage.cache_read_input_tokens` | `usage.cached_input_tokens` | `cache_read_tokens` |
@@ -61,7 +61,7 @@ Claude extras worth keeping later: `cache_creation.ephemeral_5m_input_tokens` / 
 
 ## Open questions
 
-- Codex: does `input_tokens` include `cached_input_tokens`? (Determines whether `tokens.input` subtracts cache.) Check a fixture where both are known.
+- Codex: `input_tokens` includes `cached_input_tokens` (resolved 2026-12-05: ccusage 20.1.2, tokscale 4.24.0 and splitrail v3.13.1 all treat cached as a subset of input on the codex fixtures; issue #1). `tokens.input` keeps the raw value; subtract `cache_read` for uncached input.
 - Codex: does `token_usage_record` exist in older CLI versions (0.160.0)? If not, the token_count fallback is required.
 - Codex: `last_usage_includes_reasoning` appears in 29.1% of token_count events — whether `output_tokens` includes reasoning when the flag is absent.
 - Claude: does `output_tokens` include `thinking_tokens`? Set `reasoning_in_output` accordingly.

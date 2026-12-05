@@ -15,7 +15,9 @@ from pathlib import Path
 
 ENUM_KEYS = {"type", "subtype", "role", "stop_reason", "model", "requestedModel", "advisorModel",
              "version", "cli_version", "source", "originator", "model_provider", "service_tier",
-             "userType", "level", "status", "plan_type"}
+             "userType", "level", "status", "plan_type",
+             # usage enums that cost readers deserialize strictly (ccusage WireSpeed fails on "<redacted>")
+             "speed", "inference_geo", "reasoning_effort", "effort", "approval_policy"}
 ENUM_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-+]{0,39}$")
 KEY_OK = re.compile(r"^[A-Za-z_][A-Za-z0-9_\-]{0,40}$")
 ID_KEY = re.compile(r"(id|ids|uuid)$", re.I)

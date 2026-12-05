@@ -79,7 +79,8 @@ usage("codex", records, { dedup: true, source: "token_count" });   // Codex fall
 
 ## Known gaps
 
-- Codex `tokens.input` is the raw `input_tokens`; whether it already includes cached tokens is still open.
+- Codex `tokens.input` is the raw `input_tokens`, which already includes `cache_read` (ccusage, tokscale and
+  splitrail all treat it that way; issue #1). Uncached input = `input - cache_read`.
 - agy: whether `input_tokens` includes `cache_read_tokens` is unknown; the session id must be passed in
   (it comes from the `brain/<id>` folder name).
 - The npm `bin` points at a `.ts` file. Node refuses to strip types inside `node_modules`, so a build step is
