@@ -5,7 +5,7 @@
   "description": "Conformance fixtures, log-format-change radar, doctor and secret audit for AI coding agent usage logs (Claude Code, Codex, antigravity-cli)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NYJB/usagebench.git",
+    "url": "git+https://github.com/logwright/usagebench.git",
     "directory": "parser"
   },
   "type": "module",

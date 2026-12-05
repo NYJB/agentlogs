@@ -49,7 +49,7 @@ log format. Full numbers: [reports/tool-comparison.md](reports/tool-comparison.m
 A tracker that passes every fixture can show it:
 
 ```md
-[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](https://github.com/NYJB/usagebench/blob/master/reports/tool-comparison.md)
+[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](https://github.com/logwright/usagebench/blob/master/reports/tool-comparison.md)
 ```
 
 [![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](reports/tool-comparison.md)
@@ -78,7 +78,7 @@ Each release (from 0.2.0) has `fixtures.tar.gz`: `fixtures/` plus `manifest.json
 expected totals for every fixture).
 
 ```sh
-curl -sL https://github.com/NYJB/usagebench/releases/latest/download/fixtures.tar.gz | tar xz
+curl -sL https://github.com/logwright/usagebench/releases/latest/download/fixtures.tar.gz | tar xz
 ```
 
 GitHub Actions:
@@ -88,7 +88,7 @@ GitHub Actions:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: curl -sL https://github.com/NYJB/usagebench/releases/latest/download/fixtures.tar.gz | tar xz -C /tmp
+      - run: curl -sL https://github.com/logwright/usagebench/releases/latest/download/fixtures.tar.gz | tar xz -C /tmp
       - run: |   # place each fixture where your tool looks, run it, compare with manifest.json
           jq -c '.fixtures[] | select(.agent != "agy")' /tmp/manifest.json | while read -r f; do
             echo "$f" | jq -r '.path, .expected'   # replace with: run your tracker on /tmp/<path>, compare
