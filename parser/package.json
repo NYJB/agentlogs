@@ -1,6 +1,6 @@
 {
   "name": "usagebench",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "license": "MIT",
   "description": "Conformance fixtures, log-format-change radar, doctor and secret audit for AI coding agent usage logs (Claude Code, Codex, antigravity-cli)",
   "keywords": [
@@ -37,7 +37,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepack": "npm run build && node -e \"const fs = require('fs'); for (const f of ['README.md', 'LICENSE']) fs.copyFileSync('../' + f, f); fs.rmSync('fixtures', {recursive: true, force: true}); for (const a of ['claude', 'codex']) fs.cpSync('../fixtures/' + a, 'fixtures/' + a, {recursive: true})\"",
+    "prepack": "npm run build && node -e \"const fs = require('fs'); fs.copyFileSync('../LICENSE', 'LICENSE'); fs.writeFileSync('README.md', fs.readFileSync('../README.md', 'utf8').replace(/\\]\\((?!https?:|#|mailto:)([^)\\s]+)\\)/g, '](https://github.com/logwright/usagebench/blob/HEAD/$1)')); fs.rmSync('fixtures', {recursive: true, force: true}); for (const a of ['claude', 'codex']) fs.cpSync('../fixtures/' + a, 'fixtures/' + a, {recursive: true})\"",
     "test": "node test/e2e.ts"
   },
   "devDependencies": {
