@@ -23,7 +23,8 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   let sideRows = 0, sideFiles = 0;
   const serverToolMsgs = new Set<string>();
   const effortByMsg = new Map<string, string>();
-  let compactions = 0, droppedTokens = 0;
+  const compactUuids = new Set<string>();
+  let droppedTokens = 0;
   const tc = { naive: zero(), dedup: zero() };
   for (const f of files) {
     tick();
@@ -46,18 +47,24 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
               serverToolMsgs.add(String(o.message.id ?? o.uuid));
           } catch { /* counted as invalid elsewhere */ }
         }
-      // per-turn effort: top-level `effort` on assistant rows; compact_boundary rows carry compactMetadata.cumulativeDroppedTokens
+      // per-turn effort: top-level `effort` on assistant rows; compact_boundary rows carry compactMetadata.preTokens/postTokens
       if (text.includes('"effort"') || text.includes('"compact_boundary"')) {
-        let fileDropped = 0;
         for (const l of text.split(/\r?\n/)) {
           if (!/"effort"\s*:|"subtype"\s*:\s*"compact_boundary"/.test(l)) continue;
           try {
             const o = JSON.parse(l);
             if (o?.type === "assistant" && typeof o.effort === "string") effortByMsg.set(String(o.message?.id ?? o.uuid), o.effort);
-            if (o?.subtype === "compact_boundary") { compactions++; fileDropped = Math.max(fileDropped, Number(o.compactMetadata?.cumulativeDroppedTokens) || 0); }
+            if (o?.subtype === "compact_boundary") {
+              // a continued session file repeats earlier rows, so count each boundary uuid once
+              const id = String(o.uuid ?? l);
+              if (!compactUuids.has(id)) {
+                compactUuids.add(id);
+                const m = o.compactMetadata;
+                if (typeof m?.preTokens === "number" && typeof m?.postTokens === "number") droppedTokens += m.preTokens - m.postTokens;
+              }
+            }
           } catch { /* counted as invalid elsewhere */ }
         }
-        droppedTokens += fileDropped;
       }
       for (const r of records) {
         const k = JSON.stringify([r.session_id, r.message_id]);
@@ -81,7 +88,7 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   }
   if (agent === "claude") {
     for (const r of claudeLast.values()) for (const x of F) s.dedup[x] += r.tokens[x] ?? 0;
-    s.extra = { usageLines, repeated, zeroedCopies, sideRows, sideFiles, serverToolMsgs: serverToolMsgs.size, compactions, droppedTokens };
+    s.extra = { usageLines, repeated, zeroedCopies, sideRows, sideFiles, serverToolMsgs: serverToolMsgs.size, compactions: compactUuids.size, droppedTokens };
     s.effort = effortByMsg;
   } else {
     s.extra = { sessions, compactedSessions, tcEvents, tcReemit };
@@ -133,7 +140,7 @@ export function doctor(): number {
         + (s.extra.serverToolMsgs ? "; on the Claude API web searches are billed per search, outside the token fields (usage.server_tool_use.web_search_requests)" : ""));
       const eff = [...s.effort!.values()], n = (e: string) => eff.filter((x) => x === e).length;
       out.push(`  effort per turn (assistant rows with an effort field: ${fmt(eff.length)}): high ${pct(n("high"), eff.length)}, medium ${pct(n("medium"), eff.length)}, low ${pct(n("low"), eff.length)}`);
-      out.push(`  compact_boundary rows: ${fmt(s.extra.compactions)}; dropped tokens (cumulativeDroppedTokens, max per file, summed): `
+      out.push(`  compactions: ${fmt(s.extra.compactions)} (unique boundary uuids); tokens dropped (preTokens - postTokens, summed): `
         + (s.extra.compactions ? fmt(s.extra.droppedTokens) : "n/a"));
       out.push(...retention(all.claude));
       if (s.dedup.output) verdict.push(`Claude Code output by ${ratio(s.naive.output, s.dedup.output)}`);
