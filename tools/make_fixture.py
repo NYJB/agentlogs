@@ -121,7 +121,7 @@ def _add(acc, u):
 
 
 def expected(agent, path):
-    recs = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
+    recs = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").split("\n") if l.strip()]
     naive = dict.fromkeys(FIELDS, 0); dedup = dict.fromkeys(FIELDS, 0); res = {"agent": agent}
     if Path(path).name.startswith("synthetic_"):
         res["synthetic"] = True  # hand-written: the case was not found in real logs

@@ -47,7 +47,7 @@ def codex_tokens(u):
 
 
 def compute(agent, path):
-    recs = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    recs = [json.loads(l) for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
     naive, dedup = zero(), zero()
     out = {"naive": naive, "dedup": dedup}
     if agent == "claude":

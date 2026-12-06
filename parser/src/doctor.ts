@@ -14,7 +14,7 @@ const pct = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(1)}%` : "n
 const tilde = (p: string) => { const h = homedir().replaceAll("\\", "/"), q = p.replaceAll("\\", "/"); return q.startsWith(h) ? "~" + q.slice(h.length) : q; };
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-interface AgentScan { files: number; skipped: number; bad: number; naive: Totals; dedup: Totals; extra: Record<string, number>; tc?: { naive: Totals; dedup: Totals } }
+interface AgentScan { files: number; skipped: number; bad: number; naive: Totals; dedup: Totals; extra: Record<string, number>; tc?: { naive: Totals; dedup: Totals }; effort?: Map<string, string> }
 
 function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentScan {
   const s: AgentScan = { files: 0, skipped: 0, bad: 0, naive: zero(), dedup: zero(), extra: {} };
@@ -22,6 +22,8 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   let usageLines = 0, repeated = 0, zeroedCopies = 0, compactedSessions = 0, tcEvents = 0, tcReemit = 0, sessions = 0;
   let sideRows = 0, sideFiles = 0;
   const serverToolMsgs = new Set<string>();
+  const effortByMsg = new Map<string, string>();
+  let compactions = 0, droppedTokens = 0;
   const tc = { naive: zero(), dedup: zero() };
   for (const f of files) {
     tick();
@@ -44,6 +46,19 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
               serverToolMsgs.add(String(o.message.id ?? o.uuid));
           } catch { /* counted as invalid elsewhere */ }
         }
+      // per-turn effort: top-level `effort` on assistant rows; compact_boundary rows carry compactMetadata.cumulativeDroppedTokens
+      if (text.includes('"effort"') || text.includes('"compact_boundary"')) {
+        let fileDropped = 0;
+        for (const l of text.split(/\r?\n/)) {
+          if (!/"effort"\s*:|"subtype"\s*:\s*"compact_boundary"/.test(l)) continue;
+          try {
+            const o = JSON.parse(l);
+            if (o?.type === "assistant" && typeof o.effort === "string") effortByMsg.set(String(o.message?.id ?? o.uuid), o.effort);
+            if (o?.subtype === "compact_boundary") { compactions++; fileDropped = Math.max(fileDropped, Number(o.compactMetadata?.cumulativeDroppedTokens) || 0); }
+          } catch { /* counted as invalid elsewhere */ }
+        }
+        droppedTokens += fileDropped;
+      }
       for (const r of records) {
         const k = JSON.stringify([r.session_id, r.message_id]);
         usageLines++;
@@ -66,7 +81,8 @@ function scanAgent(agent: LogAgent, files: LogFile[], tick: () => void): AgentSc
   }
   if (agent === "claude") {
     for (const r of claudeLast.values()) for (const x of F) s.dedup[x] += r.tokens[x] ?? 0;
-    s.extra = { usageLines, repeated, zeroedCopies, sideRows, sideFiles, serverToolMsgs: serverToolMsgs.size };
+    s.extra = { usageLines, repeated, zeroedCopies, sideRows, sideFiles, serverToolMsgs: serverToolMsgs.size, compactions, droppedTokens };
+    s.effort = effortByMsg;
   } else {
     s.extra = { sessions, compactedSessions, tcEvents, tcReemit };
     s.tc = tc;
@@ -115,6 +131,10 @@ export function doctor(): number {
       out.push(`  sidechain (subagent) rows: ${fmt(s.extra.sideRows)}; files with isSidechain rows or under subagents/: ${fmt(s.extra.sideFiles)}`);
       out.push(`  assistant messages with server tool blocks (server_tool_use / web_search_tool_result): ${fmt(s.extra.serverToolMsgs)}`
         + (s.extra.serverToolMsgs ? "; on the Claude API web searches are billed per search, outside the token fields (usage.server_tool_use.web_search_requests)" : ""));
+      const eff = [...s.effort!.values()], n = (e: string) => eff.filter((x) => x === e).length;
+      out.push(`  effort per turn (assistant rows with an effort field: ${fmt(eff.length)}): high ${pct(n("high"), eff.length)}, medium ${pct(n("medium"), eff.length)}, low ${pct(n("low"), eff.length)}`);
+      out.push(`  compact_boundary rows: ${fmt(s.extra.compactions)}; dropped tokens (cumulativeDroppedTokens, max per file, summed): `
+        + (s.extra.compactions ? fmt(s.extra.droppedTokens) : "n/a"));
       out.push(...retention(all.claude));
       if (s.dedup.output) verdict.push(`Claude Code output by ${ratio(s.naive.output, s.dedup.output)}`);
     } else {

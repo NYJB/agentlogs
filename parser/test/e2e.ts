@@ -139,6 +139,7 @@ ${v.stdout}${v.stderr}`);
   const verdict = `overstate Claude Code output by ${(cN / cD).toFixed(2)}x and Codex output by ${(xN / xD).toFixed(2)}x`;
   check("doctor (temp home)", d.status === 0 && d.stdout.includes(verdict) && d.stdout.includes(`files scanned: ${claudeFx.length}`)
     && d.stdout.includes("usage.iterations[0] non-zero: 2 (see anthropics/claude-code#95555)")
+    && /effort per turn .*: high 0\.0%, medium 100\.0%, low 0\.0%/.test(d.stdout) && /compact_boundary rows: 1; dropped tokens .*: 957,500/.test(d.stdout)
     && !d.stdout.includes(proj) && !/WARNING|NOTE/.test(d.stdout), `exit ${d.status}; want "${verdict}"\n${d.stdout}${d.stderr}`);
   // transcript retention: settings.json is only read; 0 -> WARNING, unset + files 25+ days old -> NOTE with the count
   const settings = join(home, ".claude", "settings.json"), aged = join(proj, basename(claudeFx[0]));

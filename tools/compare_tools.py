@@ -38,7 +38,7 @@ def run(cmd, env, timeout=300):
 
 
 def place(agent, fixture, home, n=0):
-    first = [json.loads(l) for l in fixture.read_text(encoding="utf-8").splitlines() if l.strip()]
+    first = [json.loads(l) for l in fixture.read_text(encoding="utf-8").split("\n") if l.strip()]
     if agent == "claude":
         sid = next((o["sessionId"] for o in first if o.get("sessionId")), "session")
         dst = home / ".claude" / "projects" / "fixture" / (f"{sid}-{n}.jsonl" if n else f"{sid}.jsonl")
