@@ -37,6 +37,8 @@ it reported that summing every usage line would overstate Claude Code output tok
 
 ## Secret check after every Claude Code turn (Stop hook)
 
+Install once: `npm install -g usagebench`.
+
 Add to `~/.claude/settings.json` (merge into an existing `"hooks"` key if you have one; `Stop` takes no matcher):
 
 ```json
@@ -45,7 +47,7 @@ Add to `~/.claude/settings.json` (merge into an existing `"hooks"` key if you ha
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "npx --yes usagebench@latest audit --latest --quiet", "timeout": 60 }
+          { "type": "command", "command": "usagebench audit --latest --quiet", "timeout": 60 }
         ]
       }
     ]
@@ -56,20 +58,18 @@ Add to `~/.claude/settings.json` (merge into an existing `"hooks"` key if you ha
 `audit --latest --quiet` reads only the most recently modified session file. It prints nothing when that file is
 clean; otherwise it exits 1 with one masked line per secret type (counts only, no values or paths), which Claude Code
 shows as a non-blocking hook error. It never rewrites anything; run `usagebench audit --fix` yourself to redact.
-The first `npx` run needs network to download the package. With `npm install -g usagebench`, use
-`"command": "usagebench audit --latest --quiet"` instead (offline, faster).
+Install once with `npm install -g usagebench`; the hook then runs offline and starts fast.
 
 ## Tool compatibility
 
 | tool | version | result | note |
 |---|---|---|---|
-| ccusage | 20.1.2 | 8/8 | |
-| tokscale | 4.24.0 | 8/8 | |
+| ccusage | 20.1.2 | 10/10 | |
+| tokscale | 4.24.0 | 10/10 | |
 | splitrail | 3.13.1 | | edge case found in 3.13.1; fix proposed in [Piebald-AI/splitrail#314](https://github.com/Piebald-AI/splitrail/pull/314) (in review) |
 
 10 Claude Code and Codex fixture files, 2 of them synthetic; the claude-code#95555 case is one case made of two files
-(`.original` + `.continued`), each with its own `.expected.json`. The tool results above cover the 8 fixtures that
-predate that case. agy is not compared because none of these tools reads its log format. Full numbers: [reports/tool-comparison.md](reports/tool-comparison.md).
+(`.original` + `.continued`), each with its own `.expected.json`. The tool results above cover all of them. agy is not compared because none of these tools reads its log format. Full numbers: [reports/tool-comparison.md](reports/tool-comparison.md).
 
 ### Upstream issues & PRs
 
@@ -84,10 +84,10 @@ predate that case. agy is not compared because none of these tools reads its log
 A tracker that passes every fixture can show it:
 
 ```md
-[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](https://github.com/logwright/usagebench/blob/HEAD/reports/tool-comparison.md)
+[![usagebench](https://img.shields.io/badge/usagebench-10%2F10%20fixtures-brightgreen)](https://github.com/logwright/usagebench/blob/HEAD/reports/tool-comparison.md)
 ```
 
-[![usagebench](https://img.shields.io/badge/usagebench-8%2F8%20fixtures-brightgreen)](reports/tool-comparison.md)
+[![usagebench](https://img.shields.io/badge/usagebench-10%2F10%20fixtures-brightgreen)](reports/tool-comparison.md)
 
 ## Quick start
 

@@ -9,6 +9,8 @@ splitrail: edge case reported, fix proposed upstream (Piebald-AI/splitrail#314)
 
 | fixture | tool | tool totals | expected | result |
 |---|---|---|---|---|
+| claude/2.1.321_compaction-zeroed-usage | ccusage | 2 / 1637 / 7765 / 239131 / n/a | 2 / 1637 / 7765 / 239131 / 795 | match |
+| claude/2.1.321_compaction-zeroed-usage | tokscale | 2 / 1637 / 7765 / 239131 / 0 | 2 / 1637 / 7765 / 239131 / 795 | match |
 | claude/2.1.334_main | ccusage | 14 / 4039 / 186687 / 730509 / n/a | 14 / 4039 / 186687 / 730509 / 415 | match |
 | claude/2.1.334_main | tokscale | 14 / 4039 / 186687 / 730509 / 0 | 14 / 4039 / 186687 / 730509 / 415 | match |
 | claude/2.1.335_sidechain | ccusage | 18 / 17273 / 81096 / 556131 / n/a | 18 / 17273 / 81096 / 556131 / 2468 | match |
@@ -17,6 +19,8 @@ splitrail: edge case reported, fix proposed upstream (Piebald-AI/splitrail#314)
 | claude/2.1.335_stream-abort-tool-error | tokscale | 28 / 5368 / 85694 / 1667029 / 0 | 28 / 5368 / 85694 / 1667029 / 1241 | match |
 | claude/synthetic_duplicate-id-partial-usage | ccusage | 5 / 210 / 1200 / 11000 / n/a | 5 / 210 / 1200 / 11000 / 40 | match |
 | claude/synthetic_duplicate-id-partial-usage | tokscale | 5 / 210 / 1200 / 11000 / 0 | 5 / 210 / 1200 / 11000 / 40 | match |
+| claude/synthetic_unicode-line-separators | ccusage | 3 / 150 / 1000 / 5000 / n/a | 3 / 150 / 1000 / 5000 / 4 | match |
+| claude/synthetic_unicode-line-separators | tokscale | 3 / 150 / 1000 / 5000 / 0 | 3 / 150 / 1000 / 5000 / 4 | match |
 | codex/0.160.0_compacted | ccusage | 523040 / 10741 / 0 / 3510272 / 18 | 523040 / 10741 / 0 / 3510272 / 18 | match |
 | codex/0.160.0_compacted | tokscale | 523040 / 10741 / 0 / 3510272 / 18 | 523040 / 10741 / 0 / 3510272 / 18 | match |
 | codex/0.171.0-alpha.13.2_subagent-forked | ccusage | 5460 / 997 / 0 / 618496 / 0 | 5460 / 997 / 0 / 618496 / 0 | match |
@@ -28,7 +32,7 @@ splitrail: edge case reported, fix proposed upstream (Piebald-AI/splitrail#314)
 
 ## Findings
 
-Run on 2026-12-06 against the 8 fixtures above (agy is skipped: none of these tools reads the
+Run on 2026-12-06 against the 10 fixtures above (agy is skipped: none of these tools reads the
 antigravity-cli `transcript.jsonl` format; they read `conversations` protobuf or an RPC cache).
 
 ccusage and tokscale match every Claude Code and Codex fixture.
